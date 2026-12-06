@@ -1,0 +1,6 @@
+{
+  "name": "Awaaz",
+  "description": "Student community, peer support, lost and found, help and assistance, fundraising, and study notes exchange.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
