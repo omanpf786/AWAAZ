@@ -1,7 +1,9 @@
 package com.example
 
+import android.graphics.Color as AndroidColor
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -16,6 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -32,21 +35,28 @@ import com.example.ui.WelcomeVoiceLang
 import com.example.ui.components.AwaazBottomNavBar
 import com.example.ui.components.AwaazSplashOverlay
 import com.example.ui.components.AwaazTab
+import com.example.ui.screens.AuthAndOnboardingScreen
 import com.example.ui.screens.CommunityScreen
-import com.example.ui.screens.CreateStudentIdScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.ProfileScreen
-import com.example.ui.screens.VoiceAndHelpScreen
+import com.example.ui.screens.ShopScreen
+import com.example.ui.screens.SupportAndLostScreen
 import com.example.ui.screens.WelcomeVoiceBanner
+import com.example.ui.sheets.AiHelplineSheet
+import com.example.ui.sheets.CreatePollSheet
 import com.example.ui.sheets.CreatePostSheet
+import com.example.ui.sheets.HelpStoriesSheet
+import com.example.ui.sheets.LegalModerationQueueSheet
+import com.example.ui.sheets.MyProfilePostsDialog
 import com.example.ui.sheets.NotificationsSheet
 import com.example.ui.sheets.PostDetailAndReviewSheet
 import com.example.ui.sheets.PostSettingsSheet
 import com.example.ui.sheets.SosSupportSheet
-import com.example.ui.sheets.StoryMomentViewerDialog
 import com.example.ui.sheets.ThemeAndFontSheet
+import com.example.ui.sheets.UserPublicProfileSheet
 import com.example.ui.sheets.WelcomeVoiceStudioSheet
 import com.example.ui.theme.AwaazTheme
+import com.example.ui.theme.AwaazThemeMode
 import com.example.ui.theme.LocalAwaazPalette
 import kotlinx.coroutines.delay
 
@@ -57,9 +67,28 @@ class MainActivity : ComponentActivity() {
     setContent {
       val viewModel: AwaazViewModel = viewModel()
       val state by viewModel.uiState.collectAsStateWithLifecycle()
+      val voiceLang by viewModel.voiceLangState.collectAsStateWithLifecycle()
+      val isDark = state.themeMode != AwaazThemeMode.LIGHT
+
+      LaunchedEffect(isDark) {
+        enableEdgeToEdge(
+          statusBarStyle = if (isDark) {
+            SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+          } else {
+            SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
+          },
+          navigationBarStyle = if (isDark) {
+            SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+          } else {
+            SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
+          },
+        )
+      }
+
       AwaazTheme(
-        themePreset = state.themePreset,
+        themeMode = state.themeMode,
         fontPreset = state.fontPreset,
+        isUrdu = voiceLang == WelcomeVoiceLang.URDU,
       ) {
         AwaazApp(viewModel = viewModel)
       }
@@ -71,10 +100,12 @@ class MainActivity : ComponentActivity() {
 fun AwaazApp(viewModel: AwaazViewModel = viewModel()) {
   val context = LocalContext.current
   val state by viewModel.uiState.collectAsStateWithLifecycle()
-  val hasCreatedId by viewModel.hasCreatedIdState.collectAsStateWithLifecycle()
+  val isAuthBusy by viewModel.isAuthBusyState.collectAsStateWithLifecycle()
+  val authError by viewModel.authErrorState.collectAsStateWithLifecycle()
   val voiceLang by viewModel.voiceLangState.collectAsStateWithLifecycle()
   val voiceTone by viewModel.voiceToneState.collectAsStateWithLifecycle()
   val postReactions by viewModel.postReactionsState.collectAsStateWithLifecycle()
+  val isAiHelpBusy by viewModel.isAiHelpBusyState.collectAsStateWithLifecycle()
   val palette = LocalAwaazPalette.current
 
   val voiceGreeter = remember { AwaazVoiceGreeter(context) }
@@ -84,16 +115,26 @@ fun AwaazApp(viewModel: AwaazViewModel = viewModel()) {
   }
 
   var currentTab by remember { mutableStateOf(AwaazTab.HOME) }
+  var helpInitialSegment by remember { mutableIntStateOf(0) }
+  var communityPollsOnly by remember { mutableStateOf(false) }
+
   var showCreateSheet by remember { mutableStateOf(false) }
   var createInitialFeature by remember { mutableStateOf(FeatureType.COMMUNITY) }
+  var createInitialIssueCategory by remember { mutableStateOf("") }
+  var showCreatePollSheet by remember { mutableStateOf(false) }
+
   var showSosSheet by remember { mutableStateOf(false) }
   var showThemeSheet by remember { mutableStateOf(false) }
   var showVoiceStudioSheet by remember { mutableStateOf(false) }
   var showNotificationsSheet by remember { mutableStateOf(false) }
-  var showManualNewIdScreen by remember { mutableStateOf(false) }
+  var showMyProfilePostsDialog by remember { mutableStateOf(false) }
+  var viewingAuthorProfile by remember { mutableStateOf<Pair<String, String>?>(null) }
+  var showModerationQueueSheet by remember { mutableStateOf(false) }
+  var showAiHelplineSheet by remember { mutableStateOf(false) }
+  var aiHelplineInitialTab by remember { mutableIntStateOf(0) }
+  var showHelpStoriesSheet by remember { mutableStateOf(false) }
   var showWelcomeBanner by remember { mutableStateOf(false) }
   var welcomedName by remember { mutableStateOf("") }
-  var activeStoryMomentIndex by remember { mutableStateOf<Int?>(null) }
   var detailPostId by remember { mutableStateOf<Long?>(null) }
   var settingsPostId by remember { mutableStateOf<Long?>(null) }
 
@@ -110,11 +151,32 @@ fun AwaazApp(viewModel: AwaazViewModel = viewModel()) {
     }
   }
 
-  val activeDetailPost: AwaazPostEntity? = remember(state.posts, detailPostId) {
-    detailPostId?.let { id -> state.posts.firstOrNull { it.id == id } }
+  val activeDetailPost: AwaazPostEntity? = remember(
+    state.posts,
+    detailPostId,
+    state.userProfile.userId,
+    state.userProfile.displayName,
+  ) {
+    detailPostId?.let { id ->
+      state.posts.firstOrNull { it.id == id && state.canViewPost(it) }
+    }
   }
-  val activeSettingsPost: AwaazPostEntity? = remember(state.posts, settingsPostId) {
-    settingsPostId?.let { id -> state.posts.firstOrNull { it.id == id } }
+  val activeSettingsPost: AwaazPostEntity? = remember(
+    state.posts,
+    settingsPostId,
+    state.userProfile.userId,
+    state.userProfile.displayName,
+  ) {
+    settingsPostId?.let { id ->
+      state.posts.firstOrNull { it.id == id && state.isOwnedByCurrentUser(it) }
+    }
+  }
+
+  val onAuthWelcome: (String) -> Unit = { chosenName ->
+    currentTab = AwaazTab.HOME
+    welcomedName = chosenName
+    showWelcomeBanner = true
+    voiceGreeter.speakWelcome(chosenName, voiceLang, voiceTone)
   }
 
   Box(modifier = Modifier.fillMaxSize()) {
@@ -131,59 +193,167 @@ fun AwaazApp(viewModel: AwaazViewModel = viewModel()) {
         when (currentTab) {
           AwaazTab.HOME -> HomeScreen(
             state = state,
-            onSelectTopic = viewModel::selectTopic,
-            onTalkNowClick = { showSosSheet = true },
-            onJoinVoiceRoomClick = { currentTab = AwaazTab.VOICE },
-            onOpenCommunityFeature = { feature ->
-              viewModel.selectFeatureFilter(feature)
+            onGetHelpClick = {
+              helpInitialSegment = 0
+              currentTab = AwaazTab.HELP
+            },
+            onGiveHelpClick = {
+              helpInitialSegment = 1
+              currentTab = AwaazTab.HELP
+            },
+            onOpenBloodDonation = {
+              helpInitialSegment = 2
+              currentTab = AwaazTab.HELP
+            },
+            onOpenShop = {
+              currentTab = AwaazTab.SHOP
+            },
+            onOpenHelpStories = {
+              showHelpStoriesSheet = true
+            },
+            onOpenLostAndFound = {
+              helpInitialSegment = 3
+              currentTab = AwaazTab.HELP
+            },
+            onOpenStudyHub = {
+              communityPollsOnly = false
+              viewModel.selectFeatureFilter(FeatureType.NOTES)
               currentTab = AwaazTab.COMMUNITY
             },
-            onOpenPostDetail = { post -> detailPostId = post.id },
-            onToggleBreathing = viewModel::updateBreathingTimer,
-            onBreathingCompleted = viewModel::recordCompletedBreathingSession,
-            onSubmitMoodCheckIn = viewModel::submitMoodCheckIn,
-            onOpenThemePicker = { showThemeSheet = true },
+            onOpenSosHelpline = { showSosSheet = true },
+            onToggleBreathing = viewModel::toggleBreathingSession,
+            onUpdateReminder = viewModel::updateReminderSettings,
+            onSendTestReminder = viewModel::sendTestReminderNow,
             onOpenNotifications = { showNotificationsSheet = true },
-            onOpenStoryMoment = { index -> activeStoryMomentIndex = index },
-            onQuickCreatePost = {
-              createInitialFeature = FeatureType.COMMUNITY
-              showCreateSheet = true
-            },
             onProfileClick = { currentTab = AwaazTab.PROFILE },
           )
 
-          AwaazTab.VOICE -> VoiceAndHelpScreen(
+          AwaazTab.HELP -> SupportAndLostScreen(
             state = state,
-            onSelectRoom = viewModel::selectVoiceRoom,
-            onSendMessage = viewModel::sendVoiceMessage,
-            onToggleBreathing = viewModel::updateBreathingTimer,
+            postReactions = postReactions,
+            initialSegment = helpInitialSegment,
+            onReportLostOrFound = { isFound ->
+              createInitialFeature = FeatureType.LOST_FOUND
+              createInitialIssueCategory = if (isFound) "Found" else "Lost"
+              showCreateSheet = true
+            },
+            onReportHelpOrIssue = { category ->
+              createInitialFeature = FeatureType.HELP
+              createInitialIssueCategory = category
+              showCreateSheet = true
+            },
+            onOpenAiHelpline = { tab ->
+              aiHelplineInitialTab = tab
+              showAiHelplineSheet = true
+            },
+            onOpenHelpStories = { showHelpStoriesSheet = true },
+            onRegisterBloodDonor = viewModel::registerBloodDonor,
+            onToggleBloodAvailability = viewModel::toggleBloodDonorAvailability,
+            onContributeFundraiser = viewModel::contributeToFundraiser,
+            onToggleLike = viewModel::toggleLike,
+            onReactToPost = viewModel::reactToPost,
+            onToggleBookmark = viewModel::toggleBookmark,
+            onToggleResolved = viewModel::togglePostResolved,
+            onOpenPostDetail = { post -> detailPostId = post.id },
+            onOpenPostSettings = { post ->
+              if (state.isOwnedByCurrentUser(post)) {
+                settingsPostId = post.id
+              }
+            },
+            onAuthorClick = { authorName, avatarKey ->
+              viewingAuthorProfile = authorName to avatarKey
+            },
+          )
+
+          AwaazTab.SHOP -> ShopScreen(
+            state = state,
+            onCreateShop = { shopName, keeperName, cat, desc, loc, phone, isPriv, photoUri, prodName, prodPrice ->
+              viewModel.createShop(
+                context = context,
+                shopName = shopName,
+                shopkeeperName = keeperName,
+                category = cat,
+                description = desc,
+                locationLabel = loc,
+                contactPhone = phone,
+                isPhonePrivate = isPriv,
+                photoUri = photoUri,
+                firstProductName = prodName,
+                firstProductPricePkr = prodPrice,
+              )
+            },
+            onAddProduct = { shopId, name, pricePkr, photoUri, badge ->
+              viewModel.addShopProduct(
+                context = context,
+                shopId = shopId,
+                name = name,
+                pricePkr = pricePkr,
+                photoUri = photoUri,
+                badge = badge,
+              )
+            },
+            onTogglePhonePrivacy = viewModel::toggleShopPhonePrivacy,
+            onSendContactRequest = viewModel::sendShopContactRequest,
+            onRespondContactRequest = viewModel::respondToShopContactRequest,
           )
 
           AwaazTab.COMMUNITY -> CommunityScreen(
             state = state,
-            onSelectFeature = viewModel::selectFeatureFilter,
+            onSelectFeature = { feature ->
+              communityPollsOnly = false
+              viewModel.selectFeatureFilter(feature)
+            },
+            showPollsOnly = communityPollsOnly,
+            onTogglePollsOnly = { pollsOnly -> communityPollsOnly = pollsOnly },
             onTogglePrivateOnly = viewModel::toggleShowPrivateOnly,
             onCreatePostClick = {
-              createInitialFeature = state.selectedFeatureFilter ?: FeatureType.COMMUNITY
+              val currentFeature = state.selectedFeatureFilter
+              createInitialFeature = if (
+                currentFeature != null &&
+                currentFeature != FeatureType.LOST_FOUND &&
+                currentFeature != FeatureType.HELP
+              ) {
+                currentFeature
+              } else {
+                FeatureType.COMMUNITY
+              }
+              createInitialIssueCategory = ""
               showCreateSheet = true
             },
+            onCreatePollClick = { showCreatePollSheet = true },
+            onVotePoll = viewModel::voteOnPoll,
+            onDeletePoll = viewModel::deletePoll,
             postReactions = postReactions,
             onToggleLike = viewModel::toggleLike,
             onReactToPost = viewModel::reactToPost,
             onToggleBookmark = viewModel::toggleBookmark,
             onOpenPostDetail = { post -> detailPostId = post.id },
-            onOpenPostSettings = { post -> settingsPostId = post.id },
+            onOpenPostSettings = { post ->
+              if (state.isOwnedByCurrentUser(post)) {
+                settingsPostId = post.id
+              }
+            },
+            onAuthorClick = { authorName, avatarKey ->
+              viewingAuthorProfile = authorName to avatarKey
+            },
+            onOpenModerationQueue = { showModerationQueueSheet = true },
             onContributeFundraiser = viewModel::contributeToFundraiser,
           )
 
           AwaazTab.PROFILE -> ProfileScreen(
             state = state,
             onSaveProfile = viewModel::updateProfile,
+            onUpdateProfilePhoto = { uri -> viewModel.updateProfilePhoto(context, uri) },
+            onSelectThemeMode = viewModel::setThemeMode,
             onOpenThemePicker = { showThemeSheet = true },
             selectedVoiceLang = voiceLang,
             hasCustomVoice = hasCustomVoice,
             onToggleVoiceLang = {
-              val next = if (voiceLang == WelcomeVoiceLang.URDU) WelcomeVoiceLang.ENGLISH else WelcomeVoiceLang.URDU
+              val next = if (voiceLang == WelcomeVoiceLang.URDU) {
+                WelcomeVoiceLang.ENGLISH
+              } else {
+                WelcomeVoiceLang.URDU
+              }
               viewModel.setVoiceLang(next)
             },
             onOpenVoiceStudio = { showVoiceStudioSheet = true },
@@ -193,26 +363,29 @@ fun AwaazApp(viewModel: AwaazViewModel = viewModel()) {
               showWelcomeBanner = true
               voiceGreeter.speakWelcome(name, voiceLang, voiceTone)
             },
-            onCreateNewId = { showManualNewIdScreen = true },
-            postReactions = postReactions,
-            onToggleLike = viewModel::toggleLike,
-            onReactToPost = viewModel::reactToPost,
-            onToggleBookmark = viewModel::toggleBookmark,
-            onOpenPostDetail = { post -> detailPostId = post.id },
-            onOpenPostSettings = { post -> settingsPostId = post.id },
-            onContributeFundraiser = viewModel::contributeToFundraiser,
+            onOpenMyProfilePosts = { showMyProfilePostsDialog = true },
+            onOpenModerationQueue = { showModerationQueueSheet = true },
+            onToggleLegalModeration = viewModel::setRequireLegalModeration,
+            onSignOut = {
+              viewModel.signOut(context)
+              currentTab = AwaazTab.HOME
+            },
           )
         }
 
         AwaazBottomNavBar(
           currentTab = currentTab,
-          onSelectTab = { currentTab = it },
-          onSosClick = { showSosSheet = true },
+          onSelectTab = { nextTab ->
+            if (nextTab == AwaazTab.HELP) {
+              helpInitialSegment = 0
+            }
+            currentTab = nextTab
+          },
           modifier = Modifier.align(Alignment.BottomCenter),
         )
 
         WelcomeVoiceBanner(
-          visible = showWelcomeBanner && hasCreatedId && !showManualNewIdScreen,
+          visible = showWelcomeBanner && state.isAuthenticated,
           userName = welcomedName.ifBlank { state.userProfile.displayName },
           voiceLang = voiceLang,
           onReplayVoice = {
@@ -230,9 +403,9 @@ fun AwaazApp(viewModel: AwaazViewModel = viewModel()) {
 
     if (showThemeSheet) {
       ThemeAndFontSheet(
-        selectedTheme = state.themePreset,
+        selectedMode = state.themeMode,
         selectedFont = state.fontPreset,
-        onSelectTheme = viewModel::setThemePreset,
+        onSelectMode = viewModel::setThemeMode,
         onSelectFont = viewModel::setFontPreset,
         onDismiss = { showThemeSheet = false },
       )
@@ -241,17 +414,20 @@ fun AwaazApp(viewModel: AwaazViewModel = viewModel()) {
     if (showNotificationsSheet) {
       NotificationsSheet(
         onMarkAllRead = viewModel::markNotificationsRead,
-        onOpenVoiceRoom = {
+        onOpenLostAndFound = {
           showNotificationsSheet = false
-          currentTab = AwaazTab.VOICE
+          helpInitialSegment = 3
+          currentTab = AwaazTab.HELP
         },
         onOpenFundraising = {
           showNotificationsSheet = false
+          communityPollsOnly = false
           viewModel.selectFeatureFilter(FeatureType.FUNDRAISING)
           currentTab = AwaazTab.COMMUNITY
         },
         onOpenNotes = {
           showNotificationsSheet = false
+          communityPollsOnly = false
           viewModel.selectFeatureFilter(FeatureType.NOTES)
           currentTab = AwaazTab.COMMUNITY
         },
@@ -259,10 +435,22 @@ fun AwaazApp(viewModel: AwaazViewModel = viewModel()) {
       )
     }
 
-    if (activeStoryMomentIndex != null) {
-      StoryMomentViewerDialog(
-        initialIndex = activeStoryMomentIndex ?: 0,
-        onDismiss = { activeStoryMomentIndex = null },
+    if (showHelpStoriesSheet) {
+      HelpStoriesSheet(
+        stories = state.helpStories,
+        onToggleLike = viewModel::toggleHelpStoryLike,
+        onShareStory = viewModel::incrementHelpStoryShares,
+        onUploadStory = { title, caption, category, videoUri, thumbUri ->
+          viewModel.createHelpStory(
+            context = context,
+            title = title,
+            caption = caption,
+            category = category,
+            videoUri = videoUri,
+            thumbnailUri = thumbUri,
+          )
+        },
+        onDismiss = { showHelpStoriesSheet = false },
       )
     }
 
@@ -271,15 +459,18 @@ fun AwaazApp(viewModel: AwaazViewModel = viewModel()) {
         defaultPrivate = state.userProfile.defaultPrivatePosts,
         defaultAllowReviews = state.userProfile.defaultAllowReviews,
         initialFeature = createInitialFeature,
+        initialIssueCategory = createInitialIssueCategory,
         onDismiss = { showCreateSheet = false },
-        onPublish = { feature, topic, mood, title, body, imgUri, isPriv, allowComm, allowRev, loc, contact, target ->
+        onPublish = { feature, topic, issueCategory, title, body, imgUri, vidUri, isPriv, allowComm, allowRev, loc, contact, target ->
           viewModel.createPost(
+            context = context,
             featureType = feature,
             topicTag = topic,
-            moodTag = mood,
+            issueCategory = issueCategory,
             title = title,
             body = body,
             imageUri = imgUri,
+            videoUri = vidUri,
             isPrivate = isPriv,
             allowComments = allowComm,
             allowReviews = allowRev,
@@ -288,9 +479,95 @@ fun AwaazApp(viewModel: AwaazViewModel = viewModel()) {
             targetAmount = target,
           )
           showCreateSheet = false
-          viewModel.selectFeatureFilter(feature)
+          if (feature == FeatureType.LOST_FOUND || feature == FeatureType.HELP) {
+            helpInitialSegment = if (feature == FeatureType.LOST_FOUND) 3 else 0
+            currentTab = AwaazTab.HELP
+          } else {
+            communityPollsOnly = false
+            viewModel.selectFeatureFilter(feature)
+            currentTab = AwaazTab.COMMUNITY
+          }
+        },
+      )
+    }
+
+    if (showCreatePollSheet) {
+      CreatePollSheet(
+        onDismiss = { showCreatePollSheet = false },
+        onPublishPoll = { question, topic, options ->
+          viewModel.createPoll(question = question, topicTag = topic, options = options)
+          showCreatePollSheet = false
+          communityPollsOnly = true
+          viewModel.selectFeatureFilter(null)
           currentTab = AwaazTab.COMMUNITY
         },
+      )
+    }
+
+    if (showMyProfilePostsDialog) {
+      MyProfilePostsDialog(
+        state = state,
+        postReactions = postReactions,
+        onDismiss = { showMyProfilePostsDialog = false },
+        onToggleLike = viewModel::toggleLike,
+        onReactToPost = viewModel::reactToPost,
+        onToggleBookmark = viewModel::toggleBookmark,
+        onToggleResolved = viewModel::togglePostResolved,
+        onOpenPostDetail = { post ->
+          showMyProfilePostsDialog = false
+          detailPostId = post.id
+        },
+        onOpenPostSettings = { post ->
+          if (state.isOwnedByCurrentUser(post)) {
+            showMyProfilePostsDialog = false
+            settingsPostId = post.id
+          }
+        },
+        onContributeFundraiser = viewModel::contributeToFundraiser,
+      )
+    }
+
+    val authorTarget = viewingAuthorProfile
+    if (authorTarget != null) {
+      UserPublicProfileSheet(
+        authorName = authorTarget.first,
+        authorAvatarKey = authorTarget.second,
+        posts = state.posts,
+        commentsByPostId = state.commentsByPostId,
+        postReactions = postReactions,
+        onToggleLike = viewModel::toggleLike,
+        onReactToPost = viewModel::reactToPost,
+        onToggleBookmark = viewModel::toggleBookmark,
+        onOpenPostDetail = { post ->
+          viewingAuthorProfile = null
+          detailPostId = post.id
+        },
+        onContributeFundraiser = viewModel::contributeToFundraiser,
+        onDismiss = { viewingAuthorProfile = null },
+      )
+    }
+
+    if (showModerationQueueSheet) {
+      LegalModerationQueueSheet(
+        posts = state.posts,
+        requireLegalCheck = state.requireLegalModeration,
+        onToggleRequireLegalCheck = viewModel::setRequireLegalModeration,
+        onApproveLegal = viewModel::approvePostLegal,
+        onRejectIllegal = viewModel::rejectPostIllegal,
+        onDismiss = { showModerationQueueSheet = false },
+      )
+    }
+
+    if (showAiHelplineSheet) {
+      AiHelplineSheet(
+        userName = state.userProfile.displayName,
+        tickets = state.helpTickets,
+        isBusy = isAiHelpBusy,
+        initialTab = aiHelplineInitialTab,
+        onAskAiHelp = viewModel::askAiHelpDesk,
+        onEscalateSpecialIssue = viewModel::escalateSpecialTicket,
+        onAssistantReply = viewModel::sendAssistantReply,
+        onDismiss = { showAiHelplineSheet = false },
       )
     }
 
@@ -299,6 +576,11 @@ fun AwaazApp(viewModel: AwaazViewModel = viewModel()) {
         post = activeDetailPost,
         comments = state.commentsByPostId[activeDetailPost.id].orEmpty(),
         onDismiss = { detailPostId = null },
+        onAuthorClick = {
+          val author = activeDetailPost.authorName to activeDetailPost.authorAvatarKey
+          detailPostId = null
+          viewingAuthorProfile = author
+        },
         onToggleLike = { viewModel.toggleLike(activeDetailPost.id) },
         onAddCommentOrReview = { text, rating, isReview ->
           viewModel.addCommentOrReview(activeDetailPost.id, text, rating, isReview)
@@ -313,13 +595,12 @@ fun AwaazApp(viewModel: AwaazViewModel = viewModel()) {
       PostSettingsSheet(
         post = activeSettingsPost,
         onDismiss = { settingsPostId = null },
-        onSaveSettings = { isPrivate, allowComments, allowReviews, moodTag ->
+        onSaveSettings = { isPrivate, allowComments, allowReviews ->
           viewModel.updatePostSettings(
             postId = activeSettingsPost.id,
             isPrivate = isPrivate,
             allowComments = allowComments,
             allowReviews = allowReviews,
-            moodTag = moodTag,
           )
           settingsPostId = null
         },
@@ -333,41 +614,57 @@ fun AwaazApp(viewModel: AwaazViewModel = viewModel()) {
     if (showSosSheet) {
       SosSupportSheet(
         onDismiss = { showSosSheet = false },
-        onJoinVoiceRoom = {
-          showSosSheet = false
-          currentTab = AwaazTab.VOICE
-        },
         onStartBreathing = {
           showSosSheet = false
-          viewModel.updateBreathingTimer(true, 60)
-          currentTab = AwaazTab.VOICE
+          viewModel.startBreathingSession()
+          currentTab = AwaazTab.HOME
         },
-        onPostHelpRequest = {
+        onReportConfidentialIssue = {
           showSosSheet = false
           createInitialFeature = FeatureType.HELP
+          createInitialIssueCategory = "Confidential Report"
           showCreateSheet = true
+        },
+        onOpenCustomerHelpline = {
+          showSosSheet = false
+          aiHelplineInitialTab = 0
+          showAiHelplineSheet = true
+        },
+        onOpenHelpDesk = {
+          showSosSheet = false
+          helpInitialSegment = 0
+          currentTab = AwaazTab.HELP
         },
       )
     }
 
-    // New user Student ID creation screen with female voice welcome on completion
-    if (!state.isSplashVisible && (!hasCreatedId || showManualNewIdScreen)) {
-      CreateStudentIdScreen(
-        initialName = if (showManualNewIdScreen) "" else "",
+    if (!state.isSplashVisible && !state.isAuthenticated) {
+      AuthAndOnboardingScreen(
         initialDepartment = state.userProfile.campusDepartment,
         selectedVoiceLang = voiceLang,
         hasCustomVoice = hasCustomVoice,
+        isAuthBusy = isAuthBusy,
+        authError = authError,
+        onClearError = viewModel::clearAuthError,
         onSelectVoiceLang = viewModel::setVoiceLang,
         onOpenVoiceStudio = { showVoiceStudioSheet = true },
-        canDismiss = showManualNewIdScreen,
-        onDismiss = { showManualNewIdScreen = false },
-        onComplete = { chosenName, chosenDept ->
-          viewModel.completeStudentIdSetup(chosenName, chosenDept)
-          showManualNewIdScreen = false
-          currentTab = AwaazTab.HOME
-          welcomedName = chosenName
-          showWelcomeBanner = true
-          voiceGreeter.speakWelcome(chosenName, voiceLang, voiceTone)
+        onContinueWithGoogle = {
+          viewModel.signInWithGoogle(context, onSuccess = onAuthWelcome)
+        },
+        onLogin = { email, password ->
+          viewModel.loginLocalAccount(email, password, onSuccess = onAuthWelcome)
+        },
+        onRegister = { name, email, password, confirmPassword, department, gender, ageText ->
+          viewModel.registerLocalAccount(
+            name = name,
+            email = email,
+            password = password,
+            confirmPassword = confirmPassword,
+            department = department,
+            gender = gender,
+            ageText = ageText,
+            onSuccess = onAuthWelcome,
+          )
         },
       )
     }

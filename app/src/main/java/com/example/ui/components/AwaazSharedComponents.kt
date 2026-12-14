@@ -29,16 +29,17 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.Notifications
-import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.PeopleOutline
 import androidx.compose.material.icons.outlined.PersonOutline
-import androidx.compose.material.icons.rounded.AddModerator
+import androidx.compose.material.icons.outlined.Storefront
+import androidx.compose.material.icons.outlined.SupportAgent
 import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.HeadsetMic
 import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Storefront
+import androidx.compose.material.icons.rounded.SupportAgent
 import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -55,14 +56,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontSynthesis
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
@@ -70,13 +75,10 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.R
 import com.example.ui.theme.LocalAwaazPalette
+import com.example.ui.theme.LocalIsUrdu
 import kotlinx.coroutines.delay
 import java.util.Calendar
 
-/**
- * Razor-sharp, completely clean bold text (no blurry stroke outline or muddy glow).
- * Uses the active theme typography font family with true native ExtraBold / Black weight.
- */
 @Composable
 fun BrandHeavyText(
   text: String,
@@ -116,6 +118,7 @@ fun AvatarImage(
 ) {
   val drawableId = when {
     imageUri == "drawable:img_hero_student" -> R.drawable.img_hero_student
+    imageUri == "drawable:img_hero_purple_1797259621931" -> R.drawable.img_hero_purple_1797259621931
     imageUri == "drawable:img_avatar_ayesha" -> R.drawable.img_avatar_ayesha
     imageUri == "drawable:img_avatar_maya" -> R.drawable.img_avatar_maya
     imageUri == "drawable:img_avatar_zara" -> R.drawable.img_avatar_zara
@@ -129,7 +132,11 @@ fun AvatarImage(
     imageUri == "drawable:img_food_pizza" -> R.drawable.img_food_pizza
     imageUri == "drawable:img_food_shawarma" -> R.drawable.img_food_shawarma
     imageUri == "drawable:img_food_burger" -> R.drawable.img_food_burger
-    imageUri == null -> when (avatarKey) {
+    imageUri == "drawable:img_shop_samosa_platter_1797259622126" -> R.drawable.img_shop_samosa_platter_1797259622126
+    imageUri == "drawable:img_shop_stationery_1797259624942" -> R.drawable.img_shop_stationery_1797259624942
+    imageUri == "drawable:img_blood_donation_1797259621677" -> R.drawable.img_blood_donation_1797259621677
+    imageUri == "drawable:img_help_story_fee_1797259625723" -> R.drawable.img_help_story_fee_1797259625723
+    imageUri.isNullOrBlank() -> when (avatarKey) {
       "maya" -> R.drawable.img_avatar_maya
       "zara" -> R.drawable.img_avatar_zara
       else -> R.drawable.img_avatar_ayesha
@@ -157,19 +164,29 @@ fun AvatarImage(
 @Composable
 fun AwaazBrandHeader(
   userName: String,
+  userPhotoUri: String? = null,
   unreadNotifications: Int = 0,
-  onThemeClick: () -> Unit = {},
+  onSosClick: () -> Unit = {},
   onNotificationsClick: () -> Unit = {},
   onAvatarClick: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
   val palette = LocalAwaazPalette.current
-  val greeting = remember {
+  val isUrdu = LocalIsUrdu.current
+  val greeting = remember(isUrdu) {
     val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
-    when {
-      hour < 12 -> "Good morning"
-      hour < 17 -> "Good afternoon"
-      else -> "Good evening"
+    if (isUrdu) {
+      when {
+        hour < 12 -> "صبح بخیر"
+        hour < 17 -> "سہ پہر بخیر"
+        else -> "شام بخیر"
+      }
+    } else {
+      when {
+        hour < 12 -> "Good morning"
+        hour < 17 -> "Good afternoon"
+        else -> "Good evening"
+      }
     }
   }
 
@@ -177,14 +194,13 @@ fun AwaazBrandHeader(
     modifier = modifier
       .fillMaxWidth()
       .padding(horizontal = 18.dp, vertical = 10.dp),
-    verticalArrangement = Arrangement.spacedBy(10.dp),
+    verticalArrangement = Arrangement.spacedBy(8.dp),
   ) {
     Row(
       modifier = Modifier.fillMaxWidth(),
       horizontalArrangement = Arrangement.SpaceBetween,
       verticalAlignment = Alignment.CenterVertically,
     ) {
-      // Crisp Official AWAAZ Brand Wordmark (clean, zero glow, ultra-sharp bold)
       Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -192,23 +208,32 @@ fun AwaazBrandHeader(
         Box(
           modifier = Modifier
             .size(40.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(palette.primary),
+            .clip(RoundedCornerShape(13.dp))
+            .background(
+              Brush.linearGradient(
+                colors = listOf(palette.primary, palette.primarySoft),
+              )
+            )
+            .border(
+              width = 1.dp,
+              color = Color.White.copy(alpha = 0.24f),
+              shape = RoundedCornerShape(13.dp),
+            ),
           contentAlignment = Alignment.Center,
         ) {
           Icon(
             imageVector = Icons.AutoMirrored.Rounded.VolumeUp,
             contentDescription = "Awaaz Brand Logo",
-            tint = Color.White,
-            modifier = Modifier.size(23.dp),
+            tint = palette.onPrimary,
+            modifier = Modifier.size(21.dp),
           )
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
           BrandHeavyText(
             text = "AWAAZ",
-            color = palette.primaryDark,
-            fontSize = 27.sp,
-            letterSpacing = 0.5.sp,
+            color = if (palette.isDark) palette.textPrimary else palette.primaryDark,
+            fontSize = 26.sp,
+            letterSpacing = 0.8.sp,
             fontWeight = FontWeight.Black,
           )
           Spacer(modifier = Modifier.width(4.dp))
@@ -223,26 +248,34 @@ fun AwaazBrandHeader(
         }
       }
 
-      // Clean right utility cluster: Theme Picker + Notifications + Profile Avatar
       Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
       ) {
         Surface(
-          onClick = onThemeClick,
-          shape = CircleShape,
-          color = palette.card,
-          border = BorderStroke(1.dp, palette.border),
+          onClick = onSosClick,
+          shape = RoundedCornerShape(50),
+          color = palette.softTint,
+          border = BorderStroke(1.dp, palette.primary.copy(alpha = 0.35f)),
           modifier = Modifier
-            .size(38.dp)
-            .testTag("header_theme_button"),
+            .height(38.dp)
+            .testTag("header_sos_helpline_button"),
         ) {
-          Box(contentAlignment = Alignment.Center) {
+          Row(
+            modifier = Modifier.padding(horizontal = 11.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+          ) {
             Icon(
-              imageVector = Icons.Outlined.Palette,
-              contentDescription = "Change theme and font",
+              imageVector = Icons.Rounded.HeadsetMic,
+              contentDescription = "Customer Helpline & SOS",
               tint = palette.primary,
-              modifier = Modifier.size(19.dp),
+              modifier = Modifier.size(17.dp),
+            )
+            Text(
+              text = "SOS",
+              style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
+              color = palette.primary,
             )
           }
         }
@@ -291,54 +324,56 @@ fun AwaazBrandHeader(
 
         AvatarImage(
           avatarKey = "ayesha",
+          imageUri = userPhotoUri,
           contentDescription = "$userName profile portrait",
           modifier = Modifier
             .size(40.dp)
             .clip(CircleShape)
-            .border(1.5.dp, palette.border, CircleShape)
+            .border(
+              width = 2.dp,
+              brush = Brush.linearGradient(listOf(palette.primary, palette.primarySoft)),
+              shape = CircleShape,
+            )
             .clickable(onClick = onAvatarClick)
             .testTag("header_profile_button"),
         )
       }
     }
 
-    // Subtle crisp greeting line right below the brand bar
-    Row(
-      modifier = Modifier.fillMaxWidth(),
-      horizontalArrangement = Arrangement.SpaceBetween,
-      verticalAlignment = Alignment.CenterVertically,
-    ) {
-      Text(
-        text = "$greeting, $userName",
-        style = MaterialTheme.typography.titleSmall.copy(
-          fontWeight = FontWeight.Bold,
-          fontSize = 14.5.sp,
-        ),
-        color = palette.textPrimary,
-      )
-      Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = palette.softTint,
-      ) {
-        Text(
-          text = "v1.0 BETA",
-          style = MaterialTheme.typography.labelSmall.copy(
+    Text(
+      text = buildAnnotatedString {
+        withStyle(
+          SpanStyle(
+            color = palette.textSecondary,
+            fontWeight = FontWeight.Medium,
+          )
+        ) {
+          append("$greeting, ")
+        }
+        withStyle(
+          SpanStyle(
+            color = palette.textPrimary,
             fontWeight = FontWeight.Bold,
-            fontSize = 10.sp,
-            letterSpacing = 0.5.sp,
-          ),
-          color = palette.primary,
-          modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-        )
-      }
-    }
+          )
+        ) {
+          append(userName)
+        }
+      },
+      style = MaterialTheme.typography.titleSmall.copy(
+        fontSize = 14.5.sp,
+        lineHeight = 20.sp,
+      ),
+      maxLines = 1,
+      overflow = TextOverflow.Ellipsis,
+    )
   }
 }
 
 enum class AwaazTab(val route: String, val label: String) {
   HOME("home", "Home"),
-  VOICE("voice", "Voice"),
   COMMUNITY("community", "Community"),
+  HELP("help", "Help"),
+  SHOP("shop", "Shop"),
   PROFILE("profile", "Profile"),
 }
 
@@ -346,10 +381,10 @@ enum class AwaazTab(val route: String, val label: String) {
 fun AwaazBottomNavBar(
   currentTab: AwaazTab,
   onSelectTab: (AwaazTab) -> Unit,
-  onSosClick: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
   val palette = LocalAwaazPalette.current
+  val isUrdu = LocalIsUrdu.current
   Box(
     modifier = modifier
       .fillMaxWidth()
@@ -360,21 +395,21 @@ fun AwaazBottomNavBar(
     Surface(
       shape = RoundedCornerShape(26.dp),
       color = palette.card,
-      shadowElevation = 4.dp,
+      shadowElevation = if (palette.isDark) 10.dp else 5.dp,
       border = BorderStroke(1.dp, palette.border),
       modifier = Modifier
         .fillMaxWidth()
-        .height(68.dp),
+        .height(70.dp),
     ) {
       Row(
         modifier = Modifier
           .fillMaxSize()
-          .padding(horizontal = 8.dp),
-        horizontalArrangement = Arrangement.SpaceAround,
+          .padding(horizontal = 6.dp),
+        horizontalArrangement = Arrangement.SpaceEvenly,
         verticalAlignment = Alignment.CenterVertically,
       ) {
         NavTabItem(
-          label = AwaazTab.HOME.label,
+          label = if (isUrdu) "ہوم" else AwaazTab.HOME.label,
           selected = currentTab == AwaazTab.HOME,
           selectedIcon = Icons.Rounded.Home,
           unselectedIcon = Icons.Outlined.Home,
@@ -383,17 +418,7 @@ fun AwaazBottomNavBar(
           modifier = Modifier.weight(1f),
         )
         NavTabItem(
-          label = AwaazTab.VOICE.label,
-          selected = currentTab == AwaazTab.VOICE,
-          selectedIcon = Icons.Rounded.Mic,
-          unselectedIcon = Icons.Outlined.Mic,
-          testTag = "nav_voice",
-          onClick = { onSelectTab(AwaazTab.VOICE) },
-          modifier = Modifier.weight(1f),
-        )
-        Spacer(modifier = Modifier.width(74.dp))
-        NavTabItem(
-          label = AwaazTab.COMMUNITY.label,
+          label = if (isUrdu) "کمیونٹی" else AwaazTab.COMMUNITY.label,
           selected = currentTab == AwaazTab.COMMUNITY,
           selectedIcon = Icons.Rounded.Groups,
           unselectedIcon = Icons.Outlined.PeopleOutline,
@@ -402,49 +427,31 @@ fun AwaazBottomNavBar(
           modifier = Modifier.weight(1f),
         )
         NavTabItem(
-          label = AwaazTab.PROFILE.label,
+          label = if (isUrdu) "مدد" else AwaazTab.HELP.label,
+          selected = currentTab == AwaazTab.HELP,
+          selectedIcon = Icons.Rounded.SupportAgent,
+          unselectedIcon = Icons.Outlined.SupportAgent,
+          testTag = "nav_help",
+          onClick = { onSelectTab(AwaazTab.HELP) },
+          modifier = Modifier.weight(1f),
+        )
+        NavTabItem(
+          label = if (isUrdu) "شاپ" else AwaazTab.SHOP.label,
+          selected = currentTab == AwaazTab.SHOP,
+          selectedIcon = Icons.Rounded.Storefront,
+          unselectedIcon = Icons.Outlined.Storefront,
+          testTag = "nav_shop",
+          onClick = { onSelectTab(AwaazTab.SHOP) },
+          modifier = Modifier.weight(1f),
+        )
+        NavTabItem(
+          label = if (isUrdu) "پروفائل" else AwaazTab.PROFILE.label,
           selected = currentTab == AwaazTab.PROFILE,
           selectedIcon = Icons.Rounded.Person,
           unselectedIcon = Icons.Outlined.PersonOutline,
           testTag = "nav_profile",
           onClick = { onSelectTab(AwaazTab.PROFILE) },
           modifier = Modifier.weight(1f),
-        )
-      }
-    }
-
-    // Crisp elevated SOS button (clean border, zero heavy glow)
-    Surface(
-      onClick = onSosClick,
-      shape = CircleShape,
-      color = palette.primary,
-      shadowElevation = 5.dp,
-      border = BorderStroke(3.dp, palette.background),
-      modifier = Modifier
-        .offset(y = (-22).dp)
-        .size(68.dp)
-        .testTag("nav_sos_button"),
-    ) {
-      Column(
-        modifier = Modifier.fillMaxSize(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-      ) {
-        Icon(
-          imageVector = Icons.Rounded.AddModerator,
-          contentDescription = "Emergency SOS and Peer Help",
-          tint = Color.White,
-          modifier = Modifier.size(23.dp),
-        )
-        Spacer(modifier = Modifier.height(1.dp))
-        Text(
-          text = "SOS",
-          style = MaterialTheme.typography.labelSmall.copy(
-            fontWeight = FontWeight.Black,
-            fontSize = 11.sp,
-            letterSpacing = 0.7.sp,
-          ),
-          color = Color.White,
         )
       }
     }
@@ -467,23 +474,31 @@ private fun NavTabItem(
       .minimumInteractiveComponentSize()
       .clip(RoundedCornerShape(16.dp))
       .clickable(onClick = onClick)
-      .padding(vertical = 6.dp)
+      .padding(vertical = 4.dp)
       .testTag(testTag),
     horizontalAlignment = Alignment.CenterHorizontally,
     verticalArrangement = Arrangement.Center,
   ) {
-    Icon(
-      imageVector = if (selected) selectedIcon else unselectedIcon,
-      contentDescription = label,
-      tint = if (selected) palette.primary else palette.textSecondary,
-      modifier = Modifier.size(23.dp),
-    )
+    Box(
+      modifier = Modifier
+        .clip(RoundedCornerShape(14.dp))
+        .background(if (selected) palette.softTint else Color.Transparent)
+        .padding(horizontal = 12.dp, vertical = 4.dp),
+      contentAlignment = Alignment.Center,
+    ) {
+      Icon(
+        imageVector = if (selected) selectedIcon else unselectedIcon,
+        contentDescription = label,
+        tint = if (selected) palette.primary else palette.textSecondary,
+        modifier = Modifier.size(21.dp),
+      )
+    }
     Spacer(modifier = Modifier.height(2.dp))
     Text(
       text = label,
       style = MaterialTheme.typography.labelSmall.copy(
-        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-        fontSize = 11.sp,
+        fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Medium,
+        fontSize = 10.5.sp,
       ),
       color = if (selected) palette.primary else palette.textSecondary,
       maxLines = 1,
@@ -510,7 +525,7 @@ fun AwaazSplashOverlay(
   LaunchedEffect(visible) {
     if (visible) {
       startAnim = true
-      delay(1100L)
+      delay(950L)
       onFinished()
     }
   }
@@ -546,7 +561,7 @@ fun AwaazSplashOverlay(
         Row(verticalAlignment = Alignment.CenterVertically) {
           BrandHeavyText(
             text = "AWAAZ",
-            color = palette.primaryDark,
+            color = if (palette.isDark) palette.textPrimary else palette.primaryDark,
             fontSize = 40.sp,
             letterSpacing = 1.4.sp,
             fontWeight = FontWeight.Black,
@@ -563,7 +578,7 @@ fun AwaazSplashOverlay(
         }
         Spacer(modifier = Modifier.height(6.dp))
         Text(
-          text = "Safe Student Community",
+          text = if (LocalIsUrdu.current) "محفوظ طلبہ کمیونٹی" else "Safe Student Community",
           style = MaterialTheme.typography.bodyMedium.copy(
             fontWeight = FontWeight.SemiBold,
           ),

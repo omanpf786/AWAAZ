@@ -4,53 +4,66 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 
-// Default Warm Espresso & Cream tokens (cleaner, brighter, zero muddy glow)
-val AwaazCreamBg = Color(0xFFFAF6F0)
+// Legacy static fallback tokens (prefer LocalAwaazPalette.current in all UI)
+val AwaazCreamBg = Color(0xFFFAF6F4)
 val AwaazCardBg = Color(0xFFFFFFFF)
 val AwaazCardElevated = Color(0xFFFFFFFF)
-val AwaazEspresso = Color(0xFF3B1A12)
-val AwaazEspressoDark = Color(0xFF28100A)
-val AwaazEspressoSoft = Color(0xFF5D3327)
-val AwaazTextPrimary = Color(0xFF1F110D)
-val AwaazTextSecondary = Color(0xFF6B5750)
-val AwaazBorderWarm = Color(0xFFEAE1D6)
-val AwaazChipOutline = Color(0xFFD2C3B4)
-val AwaazPillSurface = Color(0xFFF5EFE7)
-val AwaazVerifiedBlue = Color(0xFF2B7CE9)
-val AwaazLiveRed = Color(0xFFE02F2F)
-val AwaazOnlineGreen = Color(0xFF1D8348)
-val AwaazWarmGold = Color(0xFFE09F1F)
-val AwaazSoftRose = Color(0xFFF3E4DC)
-val AwaazWarmShadow = Color(0xFF4A2E20)
+val AwaazEspresso = Color(0xFF5A1624)
+val AwaazEspressoDark = Color(0xFF360B15)
+val AwaazEspressoSoft = Color(0xFF7C2537)
+val AwaazTextPrimary = Color(0xFF191113)
+val AwaazTextSecondary = Color(0xFF625457)
+val AwaazBorderWarm = Color(0xFFEAE0DE)
+val AwaazChipOutline = Color(0xFFD8C8C6)
+val AwaazPillSurface = Color(0xFFF3ECEA)
+val AwaazVerifiedBlue = Color(0xFF2563EB)
+val AwaazLiveRed = Color(0xFFDC2626)
+val AwaazOnlineGreen = Color(0xFF059669)
+val AwaazWarmGold = Color(0xFFD97706)
+val AwaazSoftRose = Color(0xFFF6E9EC)
+val AwaazWarmShadow = Color(0xFF24090F)
 
-enum class AwaazThemePreset(
+enum class AwaazThemeMode(
   val title: String,
   val subtitle: String,
-  val swatchPrimary: Color,
-  val swatchAccent: Color,
+  val previewBg: Color,
+  val previewCard: Color,
+  val previewAccent: Color,
 ) {
-  ESPRESSO_CREAM("Espresso", "Warm cream & cocoa", Color(0xFF3B1A12), Color(0xFFF3E4DC)),
-  ROSEWOOD_BLUSH("Rosewood", "Soft blush & berry", Color(0xFF6B213A), Color(0xFFF6DFE5)),
-  SAGE_COCOA("Sage", "Fresh oat & forest", Color(0xFF1E4D3B), Color(0xFFDBEBE2)),
-  ROYAL_PLUM("Plum", "Pearl & deep violet", Color(0xFF352259), Color(0xFFE7E0F5)),
+  LIGHT(
+    title = "Light",
+    subtitle = "Warm ivory & dark kaleji",
+    previewBg = Color(0xFFFAF6F4),
+    previewCard = Color(0xFFFFFFFF),
+    previewAccent = Color(0xFF5A1624),
+  ),
+  DARK(
+    title = "Dark",
+    subtitle = "Obsidian velvet & kaleji",
+    previewBg = Color(0xFF0E090B),
+    previewCard = Color(0xFF181114),
+    previewAccent = Color(0xFFE57C90),
+  ),
 }
 
 enum class AwaazFontPreset(
   val title: String,
   val subtitle: String,
 ) {
-  MODERN_BOLD("Modern Bold", "Ultra-crisp & legible"),
+  MODERN_BOLD("Modern Bold", "Montserrat & Jakarta bold"),
   POPPINS_PRO("Poppins Pro", "Clean editorial rounded"),
   EDITORIAL("Outfit Brand", "Geometric display"),
-  SOFT_FRIENDLY("Jakarta Soft", "Warm & friendly"),
+  SOFT_FRIENDLY("Space Pro", "Space Grotesk stylish"),
 }
 
 @Immutable
 data class AwaazPalette(
+  val isDark: Boolean,
   val background: Color,
   val card: Color,
   val pill: Color,
   val primary: Color,
+  val onPrimary: Color,
   val primaryDark: Color,
   val primarySoft: Color,
   val softTint: Color,
@@ -58,65 +71,64 @@ data class AwaazPalette(
   val textSecondary: Color,
   val border: Color,
   val chipOutline: Color,
+  val mapCanvas: Color,
+  val mapRoad: Color,
   val verifiedBlue: Color = AwaazVerifiedBlue,
   val liveRed: Color = AwaazLiveRed,
   val onlineGreen: Color = AwaazOnlineGreen,
   val gold: Color = AwaazWarmGold,
+  val accentCyan: Color = Color(0xFF0891B2),
+  val accentMagenta: Color = Color(0xFF9D174D),
 )
 
-fun paletteFor(preset: AwaazThemePreset): AwaazPalette = when (preset) {
-  AwaazThemePreset.ESPRESSO_CREAM -> AwaazPalette(
-    background = Color(0xFFFAF6F0),
+fun paletteFor(mode: AwaazThemeMode): AwaazPalette = when (mode) {
+  AwaazThemeMode.LIGHT -> AwaazPalette(
+    isDark = false,
+    background = Color(0xFFFAF6F4),
     card = Color(0xFFFFFFFF),
-    pill = Color(0xFFF4EDE4),
-    primary = Color(0xFF3B1A12),
-    primaryDark = Color(0xFF260F09),
-    primarySoft = Color(0xFF5D3428),
-    softTint = Color(0xFFF3E4DC),
-    textPrimary = Color(0xFF1D100C),
-    textSecondary = Color(0xFF6C574F),
-    border = Color(0xFFEAE0D4),
-    chipOutline = Color(0xFFCDBDAE),
+    pill = Color(0xFFF3ECEA),
+    primary = Color(0xFF5A1624),
+    onPrimary = Color.White,
+    primaryDark = Color(0xFF360B15),
+    primarySoft = Color(0xFF7C2537),
+    softTint = Color(0xFFF6E9EC),
+    textPrimary = Color(0xFF191113),
+    textSecondary = Color(0xFF625457),
+    border = Color(0xFFEAE0DE),
+    chipOutline = Color(0xFFD8C8C6),
+    mapCanvas = Color(0xFFF2EAE8),
+    mapRoad = Color(0xFFE0D1CE),
+    verifiedBlue = Color(0xFF2563EB),
+    liveRed = Color(0xFFDC2626),
+    onlineGreen = Color(0xFF059669),
+    gold = Color(0xFFD97706),
+    accentCyan = Color(0xFF0891B2),
+    accentMagenta = Color(0xFF9D174D),
   )
-  AwaazThemePreset.ROSEWOOD_BLUSH -> AwaazPalette(
-    background = Color(0xFFFDF7F6),
-    card = Color(0xFFFFFFFF),
-    pill = Color(0xFFF8ECEE),
-    primary = Color(0xFF6B213A),
-    primaryDark = Color(0xFF4B1427),
-    primarySoft = Color(0xFF8C3653),
-    softTint = Color(0xFFF6DFE5),
-    textPrimary = Color(0xFF231017),
-    textSecondary = Color(0xFF70565E),
-    border = Color(0xFFEFDFE2),
-    chipOutline = Color(0xFFD9BCC3),
-  )
-  AwaazThemePreset.SAGE_COCOA -> AwaazPalette(
-    background = Color(0xFFF6F8F5),
-    card = Color(0xFFFFFFFF),
-    pill = Color(0xFFECF2EC),
-    primary = Color(0xFF1E4D3B),
-    primaryDark = Color(0xFF123427),
-    primarySoft = Color(0xFF2F6A53),
-    softTint = Color(0xFFDBEBE2),
-    textPrimary = Color(0xFF10201A),
-    textSecondary = Color(0xFF546860),
-    border = Color(0xFFDDE6DF),
-    chipOutline = Color(0xFFBACCC0),
-  )
-  AwaazThemePreset.ROYAL_PLUM -> AwaazPalette(
-    background = Color(0xFFF8F6FB),
-    card = Color(0xFFFFFFFF),
-    pill = Color(0xFFEFEBF6),
-    primary = Color(0xFF352259),
-    primaryDark = Color(0xFF22143D),
-    primarySoft = Color(0xFF513880),
-    softTint = Color(0xFFE7E0F5),
-    textPrimary = Color(0xFF171026),
-    textSecondary = Color(0xFF5F5670),
-    border = Color(0xFFE3DCF0),
-    chipOutline = Color(0xFFC5B9DB),
+
+  AwaazThemeMode.DARK -> AwaazPalette(
+    isDark = true,
+    background = Color(0xFF0E090B),
+    card = Color(0xFF181114),
+    pill = Color(0xFF23191D),
+    primary = Color(0xFFE57C90),
+    onPrimary = Color(0xFF280710),
+    primaryDark = Color(0xFF3E111C),
+    primarySoft = Color(0xFFB8475F),
+    softTint = Color(0xFF2A141B),
+    textPrimary = Color(0xFFFCF7F8),
+    textSecondary = Color(0xFFBAA8AE),
+    border = Color(0xFF2F2026),
+    chipOutline = Color(0xFF473038),
+    mapCanvas = Color(0xFF150E11),
+    mapRoad = Color(0xFF301E25),
+    verifiedBlue = Color(0xFF60A5FA),
+    liveRed = Color(0xFFFB7185),
+    onlineGreen = Color(0xFF34D399),
+    gold = Color(0xFFFBBF24),
+    accentCyan = Color(0xFF22D3EE),
+    accentMagenta = Color(0xFFF472B6),
   )
 }
 
-val LocalAwaazPalette = staticCompositionLocalOf { paletteFor(AwaazThemePreset.ESPRESSO_CREAM) }
+val LocalAwaazPalette = staticCompositionLocalOf { paletteFor(AwaazThemeMode.LIGHT) }

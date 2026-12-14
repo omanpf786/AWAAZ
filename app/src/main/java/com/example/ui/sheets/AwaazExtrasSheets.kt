@@ -14,16 +14,19 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
+import androidx.compose.material.icons.rounded.Backpack
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
-import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material.icons.rounded.VolunteerActivism
 import androidx.compose.material3.Button
@@ -36,6 +39,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -57,7 +61,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.example.ui.components.AvatarImage
 import com.example.ui.components.BrandHeavyText
 import com.example.ui.theme.AwaazFontPreset
-import com.example.ui.theme.AwaazThemePreset
+import com.example.ui.theme.AwaazThemeMode
 import com.example.ui.theme.LocalAwaazPalette
 
 data class CampusMoment(
@@ -65,7 +69,7 @@ data class CampusMoment(
   val name: String,
   val avatarKey: String,
   val timeAgo: String,
-  val mood: String,
+  val topic: String,
   val caption: String,
   val location: String,
 )
@@ -76,7 +80,7 @@ val defaultCampusMoments = listOf(
     name = "Maya",
     avatarKey = "maya",
     timeAgo = "12m ago",
-    mood = "Calm",
+    topic = "Exam Calm",
     caption = "Finished my Calculus review without panicking! Take 3 deep breaths if you're studying right now — you've got this.",
     location = "Central Library",
   ),
@@ -85,8 +89,8 @@ val defaultCampusMoments = listOf(
     name = "Ayesha",
     avatarKey = "ayesha",
     timeAgo = "28m ago",
-    mood = "Grateful",
-    caption = "Warm cardamom chai at Chai & Chapter with friends. 5% of every order goes straight to student fee aid!",
+    topic = "Campus Aid",
+    caption = "Warm cardamom chai at Chai & Samosa Corner with friends. 5% of every order goes straight to student fee aid!",
     location = "Library Annex",
   ),
   CampusMoment(
@@ -94,17 +98,17 @@ val defaultCampusMoments = listOf(
     name = "Zara",
     avatarKey = "zara",
     timeAgo = "1h ago",
-    mood = "Motivated",
-    caption = "Hosting the Peer Support Voice Room right now. Drop in quietly even if you just want company while working.",
-    location = "Peer Support Room",
+    topic = "Study Circle",
+    caption = "Sharing Algorithms & Data Structures flashcards at Central Library Courtyard — vote in today's Campus Poll!",
+    location = "Library Courtyard",
   ),
   CampusMoment(
     id = 3,
     name = "Hira",
     avatarKey = "ayesha",
     timeAgo = "2h ago",
-    mood = "Helpful",
-    caption = "Found a beige tote bag in Science Block Room 204 — safely dropped off at the Student Help Desk!",
+    topic = "Lost & Found",
+    caption = "Found a beige tote bag in Science Block Room 204 — safely logged in the Help & Lost Desk!",
     location = "Science Block",
   ),
   CampusMoment(
@@ -112,8 +116,8 @@ val defaultCampusMoments = listOf(
     name = "Sana",
     avatarKey = "maya",
     timeAgo = "3h ago",
-    mood = "Focused",
-    caption = "Just uploaded clean Operating Systems midterm notes & past paper diagrams in the Notes Exchange tab.",
+    topic = "Notes Swap",
+    caption = "Just uploaded clean Operating Systems midterm notes & past paper diagrams in Notes Exchange.",
     location = "CS Department",
   ),
 )
@@ -121,39 +125,43 @@ val defaultCampusMoments = listOf(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ThemeAndFontSheet(
-  selectedTheme: AwaazThemePreset,
+  selectedMode: AwaazThemeMode,
   selectedFont: AwaazFontPreset,
-  onSelectTheme: (AwaazThemePreset) -> Unit,
+  onSelectMode: (AwaazThemeMode) -> Unit,
   onSelectFont: (AwaazFontPreset) -> Unit,
   onDismiss: () -> Unit,
 ) {
   val palette = LocalAwaazPalette.current
+  val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
   ModalBottomSheet(
     onDismissRequest = onDismiss,
+    sheetState = sheetState,
     containerColor = palette.background,
   ) {
     Column(
       modifier = Modifier
         .fillMaxWidth()
+        .verticalScroll(rememberScrollState())
         .padding(horizontal = 20.dp)
         .padding(bottom = 30.dp),
       verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
       Column {
         BrandHeavyText(
-          text = "Customize Theme & Font",
+          text = "Theme & Font Style",
           color = palette.textPrimary,
           fontSize = 21.sp,
         )
         Text(
-          text = "Pick your favorite clean brand style",
+          text = "Choose between Light or Dark mode and typography",
           style = MaterialTheme.typography.bodySmall,
           color = palette.textSecondary,
         )
       }
 
       Text(
-        text = "Color Theme",
+        text = "App Theme",
         style = MaterialTheme.typography.titleSmall,
         color = palette.textPrimary,
       )
@@ -162,49 +170,62 @@ fun ThemeAndFontSheet(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
       ) {
-        AwaazThemePreset.entries.forEach { preset ->
-          val active = preset == selectedTheme
+        AwaazThemeMode.entries.forEach { mode ->
+          val active = mode == selectedMode
+          val modeIcon = when (mode) {
+            AwaazThemeMode.LIGHT -> Icons.Rounded.LightMode
+            AwaazThemeMode.DARK -> Icons.Rounded.DarkMode
+          }
           Surface(
-            onClick = { onSelectTheme(preset) },
-            shape = RoundedCornerShape(16.dp),
-            color = palette.card,
+            onClick = { onSelectMode(mode) },
+            shape = RoundedCornerShape(18.dp),
+            color = if (active) palette.softTint else palette.card,
             border = BorderStroke(
               width = if (active) 2.dp else 1.dp,
-              color = if (active) preset.swatchPrimary else palette.border,
+              color = if (active) palette.primary else palette.border,
             ),
+            shadowElevation = if (active) 2.dp else 0.dp,
             modifier = Modifier
               .weight(1f)
-              .testTag("theme_option_${preset.name.lowercase()}"),
+              .testTag("theme_mode_${mode.name.lowercase()}"),
           ) {
             Column(
-              modifier = Modifier.padding(vertical = 12.dp, horizontal = 6.dp),
+              modifier = Modifier.padding(vertical = 14.dp, horizontal = 8.dp),
               horizontalAlignment = Alignment.CenterHorizontally,
-              verticalArrangement = Arrangement.spacedBy(6.dp),
+              verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+              // Dual-tone VIP preview swatch
               Box(
                 modifier = Modifier
-                  .size(34.dp)
+                  .size(40.dp)
                   .clip(CircleShape)
-                  .background(preset.swatchPrimary),
+                  .background(mode.previewBg)
+                  .border(1.5.dp, mode.previewAccent, CircleShape),
                 contentAlignment = Alignment.Center,
               ) {
-                if (active) {
-                  Icon(
-                    imageVector = Icons.Rounded.Check,
-                    contentDescription = "Selected",
-                    tint = Color.White,
-                    modifier = Modifier.size(18.dp),
-                  )
-                }
+                Icon(
+                  imageVector = modeIcon,
+                  contentDescription = mode.title,
+                  tint = mode.previewAccent,
+                  modifier = Modifier.size(19.dp),
+                )
               }
-              Text(
-                text = preset.title,
-                style = MaterialTheme.typography.labelMedium.copy(
-                  fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                ),
-                color = palette.textPrimary,
-                maxLines = 1,
-              )
+              Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                  text = mode.title,
+                  style = MaterialTheme.typography.titleSmall.copy(
+                    fontWeight = if (active) FontWeight.ExtraBold else FontWeight.Bold,
+                  ),
+                  color = palette.textPrimary,
+                  maxLines = 1,
+                )
+                Text(
+                  text = mode.subtitle,
+                  style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
+                  color = palette.textSecondary,
+                  maxLines = 1,
+                )
+              }
             }
           }
         }
@@ -263,7 +284,10 @@ fun ThemeAndFontSheet(
       Button(
         onClick = onDismiss,
         shape = RoundedCornerShape(18.dp),
-        colors = ButtonDefaults.buttonColors(containerColor = palette.primary),
+        colors = ButtonDefaults.buttonColors(
+          containerColor = palette.primary,
+          contentColor = palette.onPrimary,
+        ),
         modifier = Modifier
           .fillMaxWidth()
           .height(48.dp),
@@ -278,7 +302,7 @@ fun ThemeAndFontSheet(
 @Composable
 fun NotificationsSheet(
   onMarkAllRead: () -> Unit,
-  onOpenVoiceRoom: () -> Unit,
+  onOpenLostAndFound: () -> Unit,
   onOpenFundraising: () -> Unit,
   onOpenNotes: () -> Unit,
   onDismiss: () -> Unit,
@@ -311,21 +335,21 @@ fun NotificationsSheet(
       }
 
       NotificationRowCard(
-        icon = Icons.Rounded.GraphicEq,
+        icon = Icons.Rounded.Backpack,
         iconTint = palette.liveRed,
-        title = "Peer Support Voice Room is LIVE",
-        subtitle = "87 students are talking right now • Hosted by Maya",
-        time = "Now",
+        title = "Lost & Found Desk Updated",
+        subtitle = "Found Beige Tote Bag near Science Block Room 204",
+        time = "35m ago",
         onClick = {
           onMarkAllRead()
-          onOpenVoiceRoom()
+          onOpenLostAndFound()
         },
       )
       NotificationRowCard(
         icon = Icons.Rounded.VolunteerActivism,
         iconTint = palette.onlineGreen,
-        title = "Semester Fee Aid reached 73%",
-        subtitle = "142 verified students contributed PKR 36,500",
+        title = "Semester Fee & Thalassemia Aid Active",
+        subtitle = "Verified campus welfare drives open for student support",
         time = "18m ago",
         onClick = {
           onMarkAllRead()
@@ -336,7 +360,7 @@ fun NotificationsSheet(
         icon = Icons.AutoMirrored.Rounded.MenuBook,
         iconTint = palette.primary,
         title = "New OS Midterm Notes Uploaded",
-        subtitle = "24 pages with solved diagrams • Rated 4.8★",
+        subtitle = "24 pages with solved diagrams • Study Notes Exchange",
         time = "1h ago",
         onClick = {
           onMarkAllRead()
@@ -373,7 +397,7 @@ private fun NotificationRowCard(
         modifier = Modifier
           .size(40.dp)
           .clip(CircleShape)
-          .background(iconTint.copy(alpha = 0.12f)),
+          .background(iconTint.copy(alpha = 0.14f)),
         contentAlignment = Alignment.Center,
       ) {
         Icon(icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(20.dp))
@@ -434,7 +458,6 @@ fun StoryMomentViewerDialog(
           )
       )
 
-      // Tap zones for previous / next story
       Row(modifier = Modifier.fillMaxSize()) {
         Box(
           modifier = Modifier
@@ -454,7 +477,6 @@ fun StoryMomentViewerDialog(
         )
       }
 
-      // Top Progress Bars + User Info
       Column(
         modifier = Modifier
           .fillMaxWidth()
@@ -529,7 +551,6 @@ fun StoryMomentViewerDialog(
         }
       }
 
-      // Bottom Caption + Mood + Like Reaction
       Column(
         modifier = Modifier
           .fillMaxWidth()
@@ -542,7 +563,7 @@ fun StoryMomentViewerDialog(
           color = Color.White.copy(alpha = 0.2f),
         ) {
           Text(
-            text = "Mood: ${current.mood}",
+            text = current.topic,
             style = MaterialTheme.typography.labelMedium,
             color = Color.White,
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),

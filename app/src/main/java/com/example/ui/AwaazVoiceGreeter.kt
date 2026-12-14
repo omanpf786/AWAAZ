@@ -31,8 +31,8 @@ fun currentTimeGreetingUrdu(): String {
 }
 
 enum class WelcomeVoiceLang(val label: String) {
-  URDU("اردو • Urdu"),
   ENGLISH("English"),
+  URDU("اردو • Urdu"),
 }
 
 enum class VoiceTonePreset(
@@ -42,16 +42,16 @@ enum class VoiceTonePreset(
   val rate: Float,
   val preferMale: Boolean = false,
 ) {
-  NATURAL_WARM("Warm Female", "Sweet natural host", 1.04f, 0.86f, preferMale = false),
-  SOFT_CALM("Soft Calm", "Gentle care tone", 1.09f, 0.82f, preferMale = false),
-  DEEP_FRIENDLY("Friendly Calm", "Lower relaxed voice", 0.90f, 0.89f, preferMale = true),
+  NATURAL_WARM("Warm Female", "Natural human host", 1.03f, 0.94f, preferMale = false),
+  SOFT_CALM("Soft Calm", "Gentle care tone", 1.07f, 0.89f, preferMale = false),
+  DEEP_FRIENDLY("Friendly Calm", "Lower relaxed voice", 0.92f, 0.95f, preferMale = true),
 }
 
 /**
  * Handles AWAAZ welcome audio:
- * 1) Plays the user's own real recorded or imported audio clip if saved (no synthetic AI voice).
- * 2) Otherwise speaks "Good morning <name>. You are not alone." using the selected natural
- *    device TextToSpeech voice tone preset and language (Urdu with clean fallback).
+ * 1) Plays the user's own real recorded or imported audio clip if saved.
+ * 2) Otherwise selects the highest-quality local neural/natural TextToSpeech voice
+ *    and greets the user immediately on login/registration with natural pacing.
  */
 class AwaazVoiceGreeter(context: Context) {
   private val appContext = context.applicationContext
@@ -65,10 +65,22 @@ class AwaazVoiceGreeter(context: Context) {
   init {
     tts = TextToSpeech(appContext) { status ->
       if (status == TextToSpeech.SUCCESS) {
+        runCatching {
+          tts?.setAudioAttributes(
+            AudioAttributes.Builder()
+              .setUsage(AudioAttributes.USAGE_MEDIA)
+              .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+              .build()
+          )
+        }
         isReady = true
-        pendingRequest?.let { (name, lang, tone) ->
+        // Pre-warm best voice so login greeting begins with zero cold-start delay
+        val pending = pendingRequest
+        if (pending != null) {
           pendingRequest = null
-          speakWelcome(name, lang, tone, forceSystemVoice = false)
+          speakWelcome(pending.first, pending.second, pending.third, forceSystemVoice = false)
+        } else {
+          runCatching { configureVoiceFor(WelcomeVoiceLang.ENGLISH, VoiceTonePreset.NATURAL_WARM) }
         }
       }
     }
@@ -186,9 +198,9 @@ class AwaazVoiceGreeter(context: Context) {
     val allVoices = runCatching { engine.voices.orEmpty() }.getOrDefault(emptyList())
 
     val femaleTokens = listOf(
-      "ur-pk-x-urm", "ur-pk-x-cfn", "ur-in", "hi-in-x-hia", "hi-in-x-hic", "hi-in-x-hid",
+      "ur-pk-x-urm", "ur-pk-x-cfn", "ur-in", "hi-in-x-hia", "hi-in-x-hic",
       "sfg", "tpf", "iob", "rjs", "gba", "gbc", "fis", "sfs", "iol",
-      "female", "woman", "samantha", "karen", "serena", "aria", "jenny", "uzma", "swara",
+      "female", "woman", "samantha", "karen", "serena", "aria", "jenny", "uzma", "swara", "neural",
     )
     val maleTokens = listOf(
       "ur-pk-x-cfk", "hi-in-x-hie", "hi-in-x-hid", "iom", "rjm", "gbd", "sfb", "tpd",
@@ -233,9 +245,13 @@ class AwaazVoiceGreeter(context: Context) {
 
     engine.language = Locale.US
     val englishVoices = allVoices.filter { v ->
-      v.locale.language.equals("en", ignoreCase = true) && !v.isNetworkConnectionRequired
+      v.locale.language.equals("en", ignoreCase = true)
     }
-    val bestEnglish = englishVoices.maxByOrNull { scoreVoice(it, femaleTokens, maleTokens, tone.preferMale) }
+    val bestEnglish = englishVoices
+      .filter { !it.isNetworkConnectionRequired }
+      .maxByOrNull { scoreVoice(it, femaleTokens, maleTokens, tone.preferMale) }
+      ?: englishVoices.maxByOrNull { scoreVoice(it, femaleTokens, maleTokens, tone.preferMale) }
+
     if (bestEnglish != null) {
       engine.voice = bestEnglish
     }
@@ -256,14 +272,17 @@ class AwaazVoiceGreeter(context: Context) {
       if (maleTokens.any { name.contains(it) }) score += 60
       if (name.contains("female")) score -= 60
     } else {
-      if (femaleTokens.any { name.contains(it) }) score += 60
-      if (name.contains("male") && !name.contains("female")) score -= 70
+      if (femaleTokens.any { name.contains(it) }) score += 65
+      if (name.contains("male") && !name.contains("female")) score -= 75
     }
-    if (!voice.isNetworkConnectionRequired) score += 25
+    if (name.contains("wavenet") || name.contains("neural") || name.contains("studio")) score += 45
+    if (name.contains("espeak")) score -= 80
+    if (!voice.isNetworkConnectionRequired) score += 30
     if (voice.locale.country.equals("PK", ignoreCase = true)) score += 25
-    if (voice.locale == Locale.US || voice.locale == Locale.UK) score += 15
-    if (voice.quality >= Voice.QUALITY_VERY_HIGH) score += 45
-    else if (voice.quality >= Voice.QUALITY_HIGH) score += 25
+    if (voice.locale == Locale.US || voice.locale == Locale.UK) score += 20
+    if (voice.quality >= Voice.QUALITY_VERY_HIGH) score += 80
+    else if (voice.quality >= Voice.QUALITY_HIGH) score += 50
+    else if (voice.quality <= Voice.QUALITY_LOW) score -= 40
     return score
   }
 
@@ -276,7 +295,7 @@ class AwaazVoiceGreeter(context: Context) {
     if (!forceSystemVoice && hasCustomVoiceRecording()) {
       if (playCustomRecording()) return
     }
-    val cleanName = userName.trim().ifEmpty { "Ayesha" }
+    val cleanName = userName.trim().ifEmpty { "Friend" }
     if (!isReady) {
       pendingRequest = Triple(cleanName, preferredLang, tone)
       return
@@ -286,9 +305,9 @@ class AwaazVoiceGreeter(context: Context) {
     val engGreeting = currentTimeGreetingEnglish()
     val urduGreeting = currentTimeGreetingUrdu()
     val message = if (preferredLang == WelcomeVoiceLang.URDU && speakingUrdu) {
-      "$urduGreeting $cleanName۔ آواز میں آپ کا دل سے خوش آمدید۔ آپ اکیلے نہیں ہیں۔"
+      "$urduGreeting، $cleanName! آواز میں آپ کا دل سے خوش آمدید... آپ اکیلے نہیں ہیں۔"
     } else {
-      "$engGreeting $cleanName. Welcome to Awaaz. You are not alone."
+      "$engGreeting, $cleanName! Welcome to Awaaz... Remember, you are not alone."
     }
     tts?.speak(message, TextToSpeech.QUEUE_FLUSH, null, "awaaz_welcome_${System.currentTimeMillis()}")
   }

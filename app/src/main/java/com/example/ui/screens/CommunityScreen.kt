@@ -35,12 +35,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
-import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.ThumbUp
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AddReaction
 import androidx.compose.material.icons.rounded.Bookmark
-import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.HowToVote
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Public
@@ -78,81 +80,109 @@ import androidx.compose.ui.unit.sp
 import com.example.data.AwaazPostEntity
 import com.example.data.FeatureType
 import com.example.ui.AwaazUiState
+import com.example.ui.PollUiModel
 import com.example.ui.PostReaction
 import com.example.ui.components.AvatarImage
 import com.example.ui.components.BrandHeavyText
-import com.example.ui.components.CampusFoodMenuCarousel
 import com.example.ui.components.FundraisingAidShowcaseBanner
-import com.example.ui.components.HelpAssistanceShowcaseBanner
-import com.example.ui.components.LostAndFoundGuideBanner
 import com.example.ui.components.NotesExchangeShowcaseBanner
 import com.example.ui.components.StudentCommunityShowcaseBanner
-import com.example.ui.theme.AwaazBorderWarm
-import com.example.ui.theme.AwaazCardBg
-import com.example.ui.theme.AwaazCardElevated
-import com.example.ui.theme.AwaazCreamBg
-import com.example.ui.theme.AwaazEspresso
-import com.example.ui.theme.AwaazLiveRed
-import com.example.ui.theme.AwaazOnlineGreen
-import com.example.ui.theme.AwaazPillSurface
-import com.example.ui.theme.AwaazSoftRose
-import com.example.ui.theme.AwaazTextPrimary
-import com.example.ui.theme.AwaazTextSecondary
-import com.example.ui.theme.AwaazVerifiedBlue
-import com.example.ui.theme.AwaazWarmGold
+import com.example.ui.theme.LocalAwaazPalette
+import com.example.ui.theme.LocalIsUrdu
+import java.util.Locale
 
 @Composable
 fun CommunityScreen(
   state: AwaazUiState,
   onSelectFeature: (FeatureType?) -> Unit,
+  showPollsOnly: Boolean = false,
+  onTogglePollsOnly: (Boolean) -> Unit = {},
   onTogglePrivateOnly: (Boolean) -> Unit,
   onCreatePostClick: () -> Unit,
+  onCreatePollClick: () -> Unit = {},
+  onVotePoll: (pollId: Long, optionIndex: Int) -> Unit = { _, _ -> },
+  onDeletePoll: (pollId: Long) -> Unit = {},
   postReactions: Map<Long, PostReaction> = emptyMap(),
   onToggleLike: (Long) -> Unit,
   onReactToPost: (Long, PostReaction) -> Unit = { _, _ -> },
   onToggleBookmark: (Long) -> Unit,
   onOpenPostDetail: (AwaazPostEntity) -> Unit,
   onOpenPostSettings: (AwaazPostEntity) -> Unit,
+  onAuthorClick: (authorName: String, avatarKey: String) -> Unit = { _, _ -> },
+  onOpenModerationQueue: () -> Unit = {},
   onContributeFundraiser: (Long, Int) -> Unit,
   modifier: Modifier = Modifier,
 ) {
+  val palette = LocalAwaazPalette.current
+  val isUrdu = LocalIsUrdu.current
   var searchQuery by remember { mutableStateOf("") }
+
+  val communityFeatureScope = remember {
+    setOf(
+      FeatureType.COMMUNITY,
+      FeatureType.FUNDRAISING,
+      FeatureType.NOTES,
+      FeatureType.STORY,
+    )
+  }
 
   val filteredPosts = remember(
     state.posts,
     state.selectedFeatureFilter,
     state.showPrivateOnly,
     searchQuery,
+    state.userProfile.userId,
+    state.userProfile.displayName,
   ) {
+    val q = searchQuery.trim()
     state.posts.filter { post ->
-      val matchesFeature = state.selectedFeatureFilter == null || post.featureEnum == state.selectedFeatureFilter
-      val matchesPrivacy = if (state.showPrivateOnly) post.isPrivate else true
-      val matchesQuery = searchQuery.isBlank() ||
-        post.title.contains(searchQuery, ignoreCase = true) ||
-        post.body.contains(searchQuery, ignoreCase = true) ||
-        post.authorName.contains(searchQuery, ignoreCase = true) ||
-        post.locationLabel.contains(searchQuery, ignoreCase = true)
-      matchesFeature && matchesPrivacy && matchesQuery
+      val belongsToCommunity = post.featureEnum in communityFeatureScope
+      val matchesFeature = if (state.selectedFeatureFilter == null) {
+        belongsToCommunity
+      } else {
+        post.featureEnum == state.selectedFeatureFilter
+      }
+      val matchesPrivacyAndApproval = if (state.showPrivateOnly) {
+        post.isPrivate && state.isOwnedByCurrentUser(post)
+      } else {
+        state.isPublicApproved(post)
+      }
+      val matchesQuery = q.isEmpty() ||
+        post.title.contains(q, ignoreCase = true) ||
+        post.body.contains(q, ignoreCase = true) ||
+        post.authorName.contains(q, ignoreCase = true) ||
+        post.topicTag.contains(q, ignoreCase = true) ||
+        post.locationLabel.contains(q, ignoreCase = true) ||
+        post.contactOrCommissionInfo.contains(q, ignoreCase = true) ||
+        post.featureEnum.label.contains(q, ignoreCase = true)
+      belongsToCommunity && matchesFeature && matchesPrivacyAndApproval && matchesQuery
+    }
+  }
+  val pendingModerationCount = remember(state.posts) {
+    state.posts.count { !it.isPrivate && it.moderationStatus == "PENDING" }
+  }
+
+  val filteredPolls = remember(state.polls, searchQuery) {
+    val q = searchQuery.trim()
+    if (q.isEmpty()) state.polls
+    else state.polls.filter { model ->
+      model.poll.question.contains(q, ignoreCase = true) ||
+        model.poll.topicTag.contains(q, ignoreCase = true) ||
+        model.options.any { it.optionText.contains(q, ignoreCase = true) }
     }
   }
 
-  val featureTabs = listOf<Pair<FeatureType?, String>>(
-    null to "All Feed",
-    FeatureType.COMMUNITY to "Community",
-    FeatureType.LOST_FOUND to "Lost & Found",
-    FeatureType.HELP to "Help",
-    FeatureType.FUNDRAISING to "Fundraising",
-    FeatureType.NOTES to "Notes",
-    FeatureType.FOOD_SHOP to "Food & Map",
+  val featureTabs = listOf(
+    Triple(null, "All Campus", if (isUrdu) "تمام کیمپس" else "All Campus"),
+    Triple(FeatureType.COMMUNITY, "Discussions", if (isUrdu) "گفتگو" else "Discussions"),
+    Triple(FeatureType.FUNDRAISING, "Fundraising", if (isUrdu) "امداد / فنڈز" else "Fundraising"),
+    Triple(FeatureType.NOTES, "Study Hub", if (isUrdu) "اسٹڈی ہب" else "Study Hub"),
   )
-
-  val showCampusMap = state.selectedFeatureFilter == FeatureType.FOOD_SHOP ||
-    state.selectedFeatureFilter == FeatureType.LOST_FOUND
 
   LazyColumn(
     modifier = modifier
       .fillMaxSize()
-      .background(AwaazCreamBg),
+      .background(palette.background),
     contentPadding = PaddingValues(top = 12.dp, bottom = 112.dp),
     verticalArrangement = Arrangement.spacedBy(12.dp),
   ) {
@@ -164,35 +194,92 @@ fun CommunityScreen(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
       ) {
-        Column {
+        Column(modifier = Modifier.weight(1f)) {
+          val selectedTitle = when {
+            showPollsOnly -> if (isUrdu) "کیمپس پولز" else "Campus Polls"
+            state.selectedFeatureFilter == FeatureType.COMMUNITY -> if (isUrdu) "گفتگو" else "Discussions"
+            state.selectedFeatureFilter == FeatureType.FUNDRAISING -> if (isUrdu) "امداد و فنڈ ریزنگ" else "Fundraising"
+            state.selectedFeatureFilter == FeatureType.NOTES -> if (isUrdu) "اسٹڈی ہب" else "Study Hub"
+            else -> if (isUrdu) "آواز کمیونٹی" else "Awaaz Community"
+          }
           BrandHeavyText(
-            text = state.selectedFeatureFilter?.label ?: "Awaaz Community",
-            color = AwaazTextPrimary,
+            text = selectedTitle,
+            color = palette.textPrimary,
             fontSize = 23.sp,
             letterSpacing = (-0.4).sp,
-            strokeWidth = 0.6.dp,
           )
           Text(
-            text = "Connect, exchange notes, support & explore",
+            text = if (isUrdu) {
+              "گفتگو، تصاویر، مختصر ویڈیوز، پولز، اسٹڈی ہب اور تصدیق شدہ مدد"
+            } else {
+              "Discussions, photos, short videos, polls, study hub & verified aid"
+            },
             style = MaterialTheme.typography.bodySmall,
-            color = AwaazTextSecondary,
+            color = palette.textSecondary,
           )
         }
         Button(
-          onClick = onCreatePostClick,
+          onClick = if (showPollsOnly) onCreatePollClick else onCreatePostClick,
           shape = RoundedCornerShape(20.dp),
-          colors = ButtonDefaults.buttonColors(containerColor = AwaazEspresso),
+          colors = ButtonDefaults.buttonColors(
+            containerColor = palette.primary,
+            contentColor = palette.onPrimary,
+          ),
           contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
           modifier = Modifier.testTag("community_new_post_button"),
         ) {
           Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
           Spacer(modifier = Modifier.width(4.dp))
-          Text("Post", style = MaterialTheme.typography.labelLarge)
+          Text(
+            text = when {
+              showPollsOnly && isUrdu -> "نیا پول"
+              showPollsOnly -> "New Poll"
+              isUrdu -> "پوسٹ"
+              else -> "Post"
+            },
+            style = MaterialTheme.typography.labelLarge,
+          )
         }
       }
     }
 
-    // Search + Private Toggle Bar
+    if (pendingModerationCount > 0) {
+      item {
+        Surface(
+          onClick = onOpenModerationQueue,
+          shape = RoundedCornerShape(14.dp),
+          color = palette.softTint,
+          border = BorderStroke(1.dp, palette.primary.copy(alpha = 0.45f)),
+          modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp)
+            .testTag("community_moderation_banner"),
+        ) {
+          Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Text(
+              text = if (isUrdu) {
+                "$pendingModerationCount پوسٹ(س) قانونی جانچ کے منتظر ہیں"
+              } else {
+                "$pendingModerationCount post(s) waiting Legal vs Illegal check"
+              },
+              style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+              color = palette.textPrimary,
+            )
+            Text(
+              text = if (isUrdu) "دیکھیں" else "Review",
+              style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
+              color = palette.primary,
+            )
+          }
+        }
+      }
+    }
+
+    // Search + Public/My Private Toggle Bar
     item {
       Row(
         modifier = Modifier
@@ -204,43 +291,66 @@ fun CommunityScreen(
         OutlinedTextField(
           value = searchQuery,
           onValueChange = { searchQuery = it },
-          placeholder = { Text("Search posts, notes, cafes, lost items...") },
-          leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = AwaazTextSecondary) },
+          placeholder = {
+            Text(
+              if (isUrdu) "گفتگو، ویڈیوز، پولز، اسٹڈی نوٹس تلاش کریں..." else "Search discussions, videos, polls, study notes..."
+            )
+          },
+          leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = palette.textSecondary) },
+          trailingIcon = {
+            if (searchQuery.isNotEmpty()) {
+              IconButton(
+                onClick = { searchQuery = "" },
+                modifier = Modifier.testTag("community_search_clear"),
+              ) {
+                Icon(Icons.Rounded.Close, contentDescription = "Clear search", tint = palette.textSecondary)
+              }
+            }
+          },
           singleLine = true,
           shape = RoundedCornerShape(16.dp),
           modifier = Modifier
             .weight(1f)
             .testTag("community_search_input"),
         )
-        Surface(
-          onClick = { onTogglePrivateOnly(!state.showPrivateOnly) },
-          shape = RoundedCornerShape(16.dp),
-          color = if (state.showPrivateOnly) AwaazEspresso else AwaazCardElevated,
-          border = BorderStroke(1.dp, AwaazBorderWarm),
-          modifier = Modifier.height(54.dp),
-        ) {
-          Row(
-            modifier = Modifier.padding(horizontal = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        if (!showPollsOnly) {
+          Surface(
+            onClick = { onTogglePrivateOnly(!state.showPrivateOnly) },
+            shape = RoundedCornerShape(16.dp),
+            color = if (state.showPrivateOnly) palette.primary else palette.card,
+            border = BorderStroke(1.dp, palette.border),
+            modifier = Modifier
+              .height(54.dp)
+              .testTag("community_private_filter_toggle"),
           ) {
-            Icon(
-              imageVector = if (state.showPrivateOnly) Icons.Rounded.Lock else Icons.Rounded.Public,
-              contentDescription = "Filter private posts",
-              tint = if (state.showPrivateOnly) Color.White else AwaazEspresso,
-              modifier = Modifier.size(18.dp),
-            )
-            Text(
-              text = if (state.showPrivateOnly) "Private" else "All",
-              style = MaterialTheme.typography.labelMedium,
-              color = if (state.showPrivateOnly) Color.White else AwaazTextPrimary,
-            )
+            Row(
+              modifier = Modifier.padding(horizontal = 12.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+              Icon(
+                imageVector = if (state.showPrivateOnly) Icons.Rounded.Lock else Icons.Rounded.Public,
+                contentDescription = "Toggle public or private posts",
+                tint = if (state.showPrivateOnly) palette.onPrimary else palette.primary,
+                modifier = Modifier.size(18.dp),
+              )
+              Text(
+                text = when {
+                  state.showPrivateOnly && isUrdu -> "نجی"
+                  state.showPrivateOnly -> "Private"
+                  isUrdu -> "عوامی"
+                  else -> "Public"
+                },
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                color = if (state.showPrivateOnly) palette.onPrimary else palette.textPrimary,
+              )
+            }
           }
         }
       }
     }
 
-    // Feature Category Tabs
+    // Category Tabs (All Campus, Discussions, Polls, Fundraising, Notes, Food & Map)
     item {
       Row(
         modifier = Modifier
@@ -249,130 +359,354 @@ fun CommunityScreen(
           .padding(horizontal = 20.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
       ) {
-        featureTabs.forEach { (feature, label) ->
-          val selected = state.selectedFeatureFilter == feature
+        featureTabs.forEachIndexed { idx, (feature, tagKey, label) ->
+          val selected = !showPollsOnly && state.selectedFeatureFilter == feature
           Surface(
-            onClick = { onSelectFeature(feature) },
+            onClick = {
+              onTogglePollsOnly(false)
+              onSelectFeature(feature)
+            },
             shape = RoundedCornerShape(14.dp),
-            color = if (selected) AwaazEspresso else AwaazCardElevated,
-            border = if (selected) null else BorderStroke(1.dp, AwaazBorderWarm),
-            modifier = Modifier.testTag("community_tab_${label.lowercase().replace(" ", "_")}"),
+            color = if (selected) palette.primary else palette.card,
+            border = if (selected) null else BorderStroke(1.dp, palette.border),
+            modifier = Modifier.testTag("community_tab_${tagKey.lowercase().replace(" ", "_")}"),
           ) {
             Text(
               text = label,
               style = MaterialTheme.typography.labelMedium.copy(
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
               ),
-              color = if (selected) Color.White else AwaazTextPrimary,
+              color = if (selected) palette.onPrimary else palette.textPrimary,
               modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
             )
           }
-        }
-      }
-    }
 
-    // Realistic Visual Guides & Popular Food Menu Gallery
-    if (state.selectedFeatureFilter == FeatureType.COMMUNITY) {
-      item {
-        StudentCommunityShowcaseBanner(
-          modifier = Modifier.padding(horizontal = 20.dp),
-        )
-      }
-    }
-
-    if (state.selectedFeatureFilter == FeatureType.HELP) {
-      item {
-        HelpAssistanceShowcaseBanner(
-          modifier = Modifier.padding(horizontal = 20.dp),
-        )
-      }
-    }
-
-    if (state.selectedFeatureFilter == FeatureType.FUNDRAISING) {
-      item {
-        FundraisingAidShowcaseBanner(
-          modifier = Modifier.padding(horizontal = 20.dp),
-        )
-      }
-    }
-
-    if (state.selectedFeatureFilter == FeatureType.LOST_FOUND) {
-      item {
-        LostAndFoundGuideBanner(
-          modifier = Modifier.padding(horizontal = 20.dp),
-        )
-      }
-    }
-
-    if (state.selectedFeatureFilter == FeatureType.NOTES) {
-      item {
-        NotesExchangeShowcaseBanner(
-          modifier = Modifier.padding(horizontal = 20.dp),
-        )
-      }
-    }
-
-    if (state.selectedFeatureFilter == FeatureType.FOOD_SHOP) {
-      item {
-        CampusFoodMenuCarousel(
-          onSelectDish = { keyword ->
-            searchQuery = if (searchQuery.equals(keyword, ignoreCase = true)) "" else keyword
-          },
-        )
-      }
-    }
-
-    // Interactive Campus Map when Food & Map or Lost & Found is active
-    if (showCampusMap) {
-      item {
-        CampusDiscoveryMapCard(
-          posts = filteredPosts.filter { it.locationLabel.isNotBlank() },
-          onPinClick = onOpenPostDetail,
-          modifier = Modifier.padding(horizontal = 20.dp),
-        )
-      }
-    }
-
-    if (filteredPosts.isEmpty()) {
-      item {
-        Surface(
-          shape = RoundedCornerShape(20.dp),
-          color = AwaazCardBg,
-          border = BorderStroke(1.dp, AwaazBorderWarm),
-          modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 20.dp),
-        ) {
-          Column(
-            modifier = Modifier.padding(28.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-          ) {
-            Text("No posts match this filter yet", style = MaterialTheme.typography.titleMedium)
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-              text = "Tap + Post to share an experience, study note, lost item, or campus cafe review.",
-              style = MaterialTheme.typography.bodySmall,
-              color = AwaazTextSecondary,
-            )
+          if (idx == 1) {
+            // Dedicated Campus Polls Tab right after Discussions
+            Surface(
+              onClick = { onTogglePollsOnly(true) },
+              shape = RoundedCornerShape(14.dp),
+              color = if (showPollsOnly) palette.primary else palette.card,
+              border = if (showPollsOnly) null else BorderStroke(1.dp, palette.border),
+              modifier = Modifier.testTag("community_tab_polls"),
+            ) {
+              Row(
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+              ) {
+                Icon(
+                  imageVector = Icons.Rounded.HowToVote,
+                  contentDescription = null,
+                  tint = if (showPollsOnly) palette.onPrimary else palette.primary,
+                  modifier = Modifier.size(15.dp),
+                )
+                Text(
+                  text = if (isUrdu) "پولز (${state.polls.size})" else "Polls (${state.polls.size})",
+                  style = MaterialTheme.typography.labelMedium.copy(
+                    fontWeight = if (showPollsOnly) FontWeight.Bold else FontWeight.SemiBold,
+                  ),
+                  color = if (showPollsOnly) palette.onPrimary else palette.textPrimary,
+                )
+              }
+            }
           }
         }
       }
-    } else {
-      items(filteredPosts, key = { it.id }) { post ->
-        val commentsCount = state.commentsByPostId[post.id]?.size ?: 0
-        AwaazFeedPostCard(
-          post = post,
-          commentsCount = commentsCount,
-          selectedReaction = if (post.isLiked) (postReactions[post.id] ?: PostReaction.LIKE) else null,
-          onToggleLike = { onToggleLike(post.id) },
-          onSelectReaction = { reaction -> onReactToPost(post.id, reaction) },
-          onToggleBookmark = { onToggleBookmark(post.id) },
-          onOpenDetail = { onOpenPostDetail(post) },
-          onOpenSettings = { onOpenPostSettings(post) },
-          onContributeFundraiser = { amt -> onContributeFundraiser(post.id, amt) },
+    }
+
+    if (searchQuery.isNotBlank()) {
+      item {
+        val count = if (showPollsOnly) filteredPolls.size else filteredPosts.size
+        Text(
+          text = "Showing $count matching ${if (showPollsOnly) "polls" else "posts"} for \"${searchQuery.trim()}\"",
+          style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+          color = palette.primary,
           modifier = Modifier.padding(horizontal = 20.dp),
         )
       }
+    }
+
+    if (showPollsOnly) {
+      item {
+        Surface(
+          onClick = onCreatePollClick,
+          shape = RoundedCornerShape(18.dp),
+          color = palette.softTint,
+          border = BorderStroke(1.dp, palette.border),
+          modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp)
+            .testTag("community_create_poll_banner"),
+        ) {
+          Row(
+            modifier = Modifier.padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+          ) {
+            Column(modifier = Modifier.weight(1f)) {
+              Text(
+                text = "Start a Campus Poll",
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+                color = palette.textPrimary,
+              )
+              Text(
+                text = "Ask students about study hours, events, or campus decisions",
+                style = MaterialTheme.typography.bodySmall,
+                color = palette.textSecondary,
+              )
+            }
+            Surface(
+              shape = RoundedCornerShape(12.dp),
+              color = palette.primary,
+            ) {
+              Text(
+                text = "+ Create",
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                color = palette.onPrimary,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+              )
+            }
+          }
+        }
+      }
+
+      if (filteredPolls.isEmpty()) {
+        item {
+          Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = palette.card,
+            border = BorderStroke(1.dp, palette.border),
+            modifier = Modifier
+              .fillMaxWidth()
+              .padding(horizontal = 20.dp),
+          ) {
+            Column(
+              modifier = Modifier.padding(24.dp),
+              horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+              Text("No campus polls match your search", style = MaterialTheme.typography.titleMedium, color = palette.textPrimary)
+              Spacer(modifier = Modifier.height(6.dp))
+              Text("Tap + New Poll to ask the community a question.", style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
+            }
+          }
+        }
+      } else {
+        items(filteredPolls, key = { "poll_${it.poll.id}" }) { pollModel ->
+          val canDelete = pollModel.poll.authorId == state.userProfile.userId ||
+            pollModel.poll.authorName.equals(state.userProfile.displayName, ignoreCase = true)
+          CampusPollCard(
+            model = pollModel,
+            canDelete = canDelete,
+            onVote = { optionIndex -> onVotePoll(pollModel.poll.id, optionIndex) },
+            onDelete = { onDeletePoll(pollModel.poll.id) },
+            modifier = Modifier.padding(horizontal = 20.dp),
+          )
+        }
+      }
+    } else {
+      // Visual Showcase Banners (unique to Community tab)
+      if (state.selectedFeatureFilter == FeatureType.COMMUNITY) {
+        item {
+          StudentCommunityShowcaseBanner(modifier = Modifier.padding(horizontal = 20.dp))
+        }
+      }
+      if (state.selectedFeatureFilter == FeatureType.FUNDRAISING) {
+        item {
+          FundraisingAidShowcaseBanner(modifier = Modifier.padding(horizontal = 20.dp))
+        }
+      }
+      if (state.selectedFeatureFilter == FeatureType.NOTES) {
+        item {
+          NotesExchangeShowcaseBanner(modifier = Modifier.padding(horizontal = 20.dp))
+        }
+      }
+
+      if (filteredPosts.isEmpty()) {
+        item {
+          Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = palette.card,
+            border = BorderStroke(1.dp, palette.border),
+            modifier = Modifier
+              .fillMaxWidth()
+              .padding(horizontal = 20.dp),
+          ) {
+            Column(
+              modifier = Modifier.padding(28.dp),
+              horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+              Text(
+                text = if (state.showPrivateOnly) "No private posts in your vault yet" else "No posts match this filter yet",
+                style = MaterialTheme.typography.titleMedium,
+                color = palette.textPrimary,
+              )
+              Spacer(modifier = Modifier.height(6.dp))
+              Text(
+                text = if (state.showPrivateOnly) {
+                  "Only your own private posts appear here."
+                } else {
+                  "Tap + Post to share a discussion, short video, or study note."
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = palette.textSecondary,
+              )
+            }
+          }
+        }
+      } else {
+        items(filteredPosts, key = { it.id }) { post ->
+          val commentsCount = state.commentsByPostId[post.id]?.size ?: 0
+          val isOwner = state.isOwnedByCurrentUser(post)
+          AwaazFeedPostCard(
+            post = post,
+            commentsCount = commentsCount,
+            isOwnedByCurrentUser = isOwner,
+            selectedReaction = if (post.isLiked) (postReactions[post.id] ?: PostReaction.LIKE) else null,
+            onToggleLike = { onToggleLike(post.id) },
+            onSelectReaction = { reaction -> onReactToPost(post.id, reaction) },
+            onToggleBookmark = { onToggleBookmark(post.id) },
+            onOpenDetail = { onOpenPostDetail(post) },
+            onOpenSettings = { onOpenPostSettings(post) },
+            onAuthorClick = { onAuthorClick(post.authorName, post.authorAvatarKey) },
+            onContributeFundraiser = { amt -> onContributeFundraiser(post.id, amt) },
+            modifier = Modifier.padding(horizontal = 20.dp),
+          )
+        }
+      }
+    }
+  }
+}
+
+@Composable
+fun CampusPollCard(
+  model: PollUiModel,
+  canDelete: Boolean,
+  onVote: (optionIndex: Int) -> Unit,
+  onDelete: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  val palette = LocalAwaazPalette.current
+  val hasVoted = model.userSelectedOptionIndex != null
+
+  Surface(
+    shape = RoundedCornerShape(22.dp),
+    color = palette.card,
+    border = BorderStroke(1.dp, palette.border),
+    shadowElevation = 1.dp,
+    modifier = modifier
+      .fillMaxWidth()
+      .testTag("poll_card_${model.poll.id}"),
+  ) {
+    Column(
+      modifier = Modifier.padding(16.dp),
+      verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+          Surface(shape = RoundedCornerShape(10.dp), color = palette.softTint) {
+            Text(
+              text = model.poll.topicTag,
+              style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+              color = palette.primary,
+              modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            )
+          }
+          Text(
+            text = "by ${model.poll.authorName}",
+            style = MaterialTheme.typography.labelSmall,
+            color = palette.textSecondary,
+          )
+        }
+        if (canDelete) {
+          IconButton(onClick = onDelete, modifier = Modifier.size(30.dp)) {
+            Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete poll", tint = palette.textSecondary, modifier = Modifier.size(18.dp))
+          }
+        }
+      }
+
+      Text(
+        text = model.poll.question,
+        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+        color = palette.textPrimary,
+      )
+
+      model.options.forEach { option ->
+        val isSelected = model.userSelectedOptionIndex == option.optionIndex
+        val percent = if (model.totalVotes > 0) {
+          ((option.votesCount.toFloat() / model.totalVotes.toFloat()) * 100f).toInt()
+        } else 0
+
+        Surface(
+          onClick = { onVote(option.optionIndex) },
+          shape = RoundedCornerShape(14.dp),
+          color = if (isSelected) palette.softTint else palette.pill,
+          border = BorderStroke(
+            width = if (isSelected) 1.5.dp else 1.dp,
+            color = if (isSelected) palette.primary else palette.border,
+          ),
+          modifier = Modifier
+            .fillMaxWidth()
+            .testTag("poll_${model.poll.id}_option_${option.optionIndex}"),
+        ) {
+          Box(modifier = Modifier.fillMaxWidth()) {
+            if (hasVoted && model.totalVotes > 0) {
+              Box(
+                modifier = Modifier
+                  .matchParentSize()
+                  .fillMaxWidth(fraction = (option.votesCount.toFloat() / model.totalVotes.toFloat()).coerceIn(0f, 1f))
+                  .background(palette.primary.copy(alpha = if (isSelected) 0.18f else 0.08f))
+              )
+            }
+            Row(
+              modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 11.dp),
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.weight(1f),
+              ) {
+                if (isSelected) {
+                  Icon(
+                    imageVector = Icons.Rounded.CheckCircle,
+                    contentDescription = "Your vote",
+                    tint = palette.primary,
+                    modifier = Modifier.size(17.dp),
+                  )
+                }
+                Text(
+                  text = option.optionText,
+                  style = MaterialTheme.typography.bodyMedium.copy(
+                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                  ),
+                  color = palette.textPrimary,
+                )
+              }
+              if (hasVoted) {
+                Text(
+                  text = "$percent% (${option.votesCount})",
+                  style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
+                  color = if (isSelected) palette.primary else palette.textSecondary,
+                )
+              }
+            }
+          }
+        }
+      }
+
+      Text(
+        text = if (hasVoted) "${model.totalVotes} votes • Tap another option to switch vote" else "${model.totalVotes} votes • Tap an option to vote",
+        style = MaterialTheme.typography.labelSmall,
+        color = palette.textSecondary,
+      )
     }
   }
 }
@@ -383,11 +717,12 @@ private fun CampusDiscoveryMapCard(
   onPinClick: (AwaazPostEntity) -> Unit,
   modifier: Modifier = Modifier,
 ) {
+  val palette = LocalAwaazPalette.current
   Surface(
     shape = RoundedCornerShape(22.dp),
-    color = AwaazCardElevated,
-    border = BorderStroke(1.dp, AwaazBorderWarm),
-    shadowElevation = 3.dp,
+    color = palette.card,
+    border = BorderStroke(1.dp, palette.border),
+    shadowElevation = 2.dp,
     modifier = modifier.fillMaxWidth(),
   ) {
     Column(modifier = Modifier.padding(14.dp)) {
@@ -397,10 +732,10 @@ private fun CampusDiscoveryMapCard(
         verticalAlignment = Alignment.CenterVertically,
       ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-          Icon(Icons.Rounded.LocationOn, contentDescription = null, tint = AwaazLiveRed, modifier = Modifier.size(18.dp))
-          Text("Campus Live Map & Food Commission Spots", style = MaterialTheme.typography.titleSmall)
+          Icon(Icons.Rounded.LocationOn, contentDescription = null, tint = palette.liveRed, modifier = Modifier.size(18.dp))
+          Text("Campus Live Map & Food Commission Spots", style = MaterialTheme.typography.titleSmall, color = palette.textPrimary)
         }
-        Text("${posts.size} pins", style = MaterialTheme.typography.labelSmall, color = AwaazOnlineGreen)
+        Text("${posts.size} pins", style = MaterialTheme.typography.labelSmall, color = palette.onlineGreen)
       }
       Spacer(modifier = Modifier.height(10.dp))
 
@@ -409,45 +744,47 @@ private fun CampusDiscoveryMapCard(
           .fillMaxWidth()
           .height(158.dp)
           .clip(RoundedCornerShape(16.dp))
-          .background(Color(0xFFEFE5D6)),
+          .background(palette.mapCanvas),
       ) {
         val width = maxWidth
         val height = maxHeight
         Canvas(modifier = Modifier.fillMaxSize()) {
-          val roadColor = Color(0xFFE0D1BE)
+          val roadColor = palette.mapRoad
           val pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 8f), 0f)
           drawLine(roadColor, Offset(0f, size.height * 0.45f), Offset(size.width, size.height * 0.45f), strokeWidth = 14f)
           drawLine(roadColor, Offset(size.width * 0.48f, 0f), Offset(size.width * 0.48f, size.height), strokeWidth = 14f)
-          drawLine(Color(0xFFCBB8A2), Offset(0f, size.height * 0.45f), Offset(size.width, size.height * 0.45f), strokeWidth = 2f, pathEffect = pathEffect)
-          drawCircle(Color(0xFFD8E4D1), radius = 44f, center = Offset(size.width * 0.25f, size.height * 0.7f))
-          drawCircle(Color(0xFFD8E4D1), radius = 38f, center = Offset(size.width * 0.78f, size.height * 0.28f))
+          drawLine(palette.border, Offset(0f, size.height * 0.45f), Offset(size.width, size.height * 0.45f), strokeWidth = 2f, pathEffect = pathEffect)
+          drawCircle(palette.onlineGreen.copy(alpha = 0.16f), radius = 44f, center = Offset(size.width * 0.25f, size.height * 0.7f))
+          drawCircle(palette.onlineGreen.copy(alpha = 0.16f), radius = 38f, center = Offset(size.width * 0.78f, size.height * 0.28f))
         }
 
         posts.take(5).forEach { post ->
           val xOffset = (width - 110.dp) * post.mapX.coerceIn(0.05f, 0.9f)
           val yOffset = (height - 40.dp) * post.mapY.coerceIn(0.08f, 0.85f)
+          val isFood = post.featureEnum == FeatureType.FOOD_SHOP
           Surface(
             onClick = { onPinClick(post) },
             shape = RoundedCornerShape(12.dp),
-            color = if (post.featureEnum == FeatureType.FOOD_SHOP) AwaazEspresso else AwaazLiveRed,
+            color = if (isFood) palette.primary else palette.liveRed,
             shadowElevation = 4.dp,
             modifier = Modifier.offset(x = xOffset, y = yOffset),
           ) {
+            val contentTint = if (isFood) palette.onPrimary else Color.White
             Row(
               modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
               verticalAlignment = Alignment.CenterVertically,
               horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
               Icon(
-                imageVector = if (post.featureEnum == FeatureType.FOOD_SHOP) Icons.Rounded.Restaurant else Icons.Rounded.LocationOn,
+                imageVector = if (isFood) Icons.Rounded.Restaurant else Icons.Rounded.LocationOn,
                 contentDescription = post.title,
-                tint = Color.White,
+                tint = contentTint,
                 modifier = Modifier.size(12.dp),
               )
               Text(
                 text = post.locationLabel.substringBefore("•").trim(),
                 style = MaterialTheme.typography.labelSmall,
-                color = Color.White,
+                color = contentTint,
                 maxLines = 1,
               )
             }
@@ -463,28 +800,33 @@ private fun CampusDiscoveryMapCard(
 fun AwaazFeedPostCard(
   post: AwaazPostEntity,
   commentsCount: Int,
+  isOwnedByCurrentUser: Boolean,
   selectedReaction: PostReaction? = null,
   onToggleLike: () -> Unit,
   onSelectReaction: (PostReaction) -> Unit = { _ -> onToggleLike() },
   onToggleBookmark: () -> Unit,
   onOpenDetail: () -> Unit,
   onOpenSettings: () -> Unit,
+  onAuthorClick: () -> Unit = {},
   onContributeFundraiser: (Int) -> Unit,
+  onToggleResolved: (() -> Unit)? = null,
   modifier: Modifier = Modifier,
 ) {
+  val palette = LocalAwaazPalette.current
   var showReactionTray by remember { mutableStateOf(false) }
+
   Surface(
     onClick = onOpenDetail,
     shape = RoundedCornerShape(22.dp),
-    color = AwaazCardElevated,
-    border = BorderStroke(1.dp, AwaazBorderWarm),
+    color = palette.card,
+    border = BorderStroke(1.dp, palette.border),
     shadowElevation = 2.dp,
     modifier = modifier
       .fillMaxWidth()
       .testTag("post_card_${post.id}"),
   ) {
     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-      // Author & Meta Header
+      // Author & Meta Header (tap author to view their Public Profile)
       Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -493,7 +835,12 @@ fun AwaazFeedPostCard(
         Row(
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.spacedBy(10.dp),
-          modifier = Modifier.weight(1f),
+          modifier = Modifier
+            .weight(1f)
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onAuthorClick)
+            .padding(vertical = 2.dp)
+            .testTag("post_author_${post.id}"),
         ) {
           AvatarImage(
             avatarKey = post.authorAvatarKey,
@@ -501,74 +848,89 @@ fun AwaazFeedPostCard(
             modifier = Modifier
               .size(40.dp)
               .clip(CircleShape)
-              .border(1.dp, AwaazBorderWarm, CircleShape),
+              .border(1.dp, palette.border, CircleShape),
           )
           Column {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
               Text(
                 text = post.authorName,
                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                color = AwaazTextPrimary,
+                color = palette.textPrimary,
               )
               if (post.isVerified) {
                 Icon(
                   imageVector = Icons.Rounded.Verified,
                   contentDescription = "Verified",
-                  tint = AwaazVerifiedBlue,
+                  tint = palette.verifiedBlue,
                   modifier = Modifier.size(14.dp),
                 )
               }
             }
+            val categoryLabel = if (post.issueCategory.isNotBlank()) post.issueCategory else post.topicTag
             Text(
-              text = "${post.featureEnum.badge} • Mood: ${post.moodTag}",
+              text = "${post.featureEnum.badge} • $categoryLabel",
               style = MaterialTheme.typography.labelSmall,
-              color = AwaazTextSecondary,
+              color = palette.textSecondary,
             )
           }
         }
 
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+          if (post.isResolved) {
+            Surface(
+              shape = RoundedCornerShape(10.dp),
+              color = palette.onlineGreen.copy(alpha = 0.15f),
+            ) {
+              Text(
+                text = if (post.featureEnum == FeatureType.LOST_FOUND) "Returned" else "Resolved",
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                color = palette.onlineGreen,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+              )
+            }
+          }
           if (post.isPrivate) {
             Surface(
               shape = RoundedCornerShape(10.dp),
-              color = AwaazSoftRose,
+              color = palette.softTint,
             ) {
               Row(
                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(3.dp),
               ) {
-                Icon(Icons.Rounded.Lock, contentDescription = "Private", tint = AwaazEspresso, modifier = Modifier.size(12.dp))
-                Text("Private", style = MaterialTheme.typography.labelSmall, color = AwaazEspresso)
+                Icon(Icons.Rounded.Lock, contentDescription = "Private", tint = palette.primary, modifier = Modifier.size(12.dp))
+                Text("Private", style = MaterialTheme.typography.labelSmall, color = palette.primary)
               }
             }
           }
-          IconButton(
-            onClick = onOpenSettings,
-            modifier = Modifier
-              .size(36.dp)
-              .testTag("post_settings_${post.id}"),
-          ) {
-            Icon(
-              imageVector = Icons.Rounded.Tune,
-              contentDescription = "Post settings",
-              tint = AwaazTextSecondary,
-              modifier = Modifier.size(18.dp),
-            )
+          if (isOwnedByCurrentUser) {
+            IconButton(
+              onClick = onOpenSettings,
+              modifier = Modifier
+                .size(36.dp)
+                .testTag("post_settings_${post.id}"),
+            ) {
+              Icon(
+                imageVector = Icons.Rounded.Tune,
+                contentDescription = "Manage your post settings",
+                tint = palette.textSecondary,
+                modifier = Modifier.size(18.dp),
+              )
+            }
           }
         }
       }
 
-      // Title & Body
       Text(
         text = post.title,
         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-        color = AwaazTextPrimary,
+        color = palette.textPrimary,
       )
       Text(
         text = post.body,
         style = MaterialTheme.typography.bodyMedium,
-        color = AwaazTextPrimary.copy(alpha = 0.88f),
+        color = palette.textPrimary.copy(alpha = 0.88f),
         maxLines = 4,
         overflow = TextOverflow.Ellipsis,
       )
@@ -585,11 +947,39 @@ fun AwaazFeedPostCard(
         )
       }
 
+      if (!post.videoUri.isNullOrBlank()) {
+        Surface(
+          onClick = onOpenDetail,
+          shape = RoundedCornerShape(14.dp),
+          color = palette.softTint,
+          border = BorderStroke(1.dp, palette.primary.copy(alpha = 0.35f)),
+          modifier = Modifier.fillMaxWidth(),
+        ) {
+          Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            Icon(
+              imageVector = Icons.Rounded.Verified,
+              contentDescription = null,
+              tint = palette.primary,
+              modifier = Modifier.size(18.dp),
+            )
+            Text(
+              text = "Short Video Clip Attached • Tap to Watch",
+              style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+              color = palette.primary,
+            )
+          }
+        }
+      }
+
       if (post.locationLabel.isNotBlank() || post.contactOrCommissionInfo.isNotBlank()) {
         Surface(
           shape = RoundedCornerShape(12.dp),
-          color = AwaazPillSurface,
-          border = BorderStroke(1.dp, AwaazBorderWarm),
+          color = palette.pill,
+          border = BorderStroke(1.dp, palette.border),
           modifier = Modifier.fillMaxWidth(),
         ) {
           Row(
@@ -598,16 +988,21 @@ fun AwaazFeedPostCard(
             verticalAlignment = Alignment.CenterVertically,
           ) {
             if (post.locationLabel.isNotBlank()) {
-              Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Icon(Icons.Rounded.LocationOn, contentDescription = null, tint = AwaazEspresso, modifier = Modifier.size(14.dp))
-                Text(post.locationLabel, style = MaterialTheme.typography.labelSmall, color = AwaazTextPrimary)
+              Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier.weight(1f),
+              ) {
+                Icon(Icons.Rounded.LocationOn, contentDescription = null, tint = palette.primary, modifier = Modifier.size(14.dp))
+                Text(post.locationLabel, style = MaterialTheme.typography.labelSmall, color = palette.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
               }
             }
             if (post.contactOrCommissionInfo.isNotBlank()) {
+              Spacer(modifier = Modifier.width(6.dp))
               Text(
                 text = post.contactOrCommissionInfo,
                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                color = AwaazOnlineGreen,
+                color = palette.onlineGreen,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
               )
@@ -616,14 +1011,35 @@ fun AwaazFeedPostCard(
         }
       }
 
-      // Fundraising Progress Bar
+      if (onToggleResolved != null && (post.featureEnum == FeatureType.LOST_FOUND || post.featureEnum == FeatureType.HELP)) {
+        Surface(
+          onClick = onToggleResolved,
+          shape = RoundedCornerShape(12.dp),
+          color = palette.softTint,
+          border = BorderStroke(1.dp, palette.border),
+        ) {
+          Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+          ) {
+            Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = palette.primary, modifier = Modifier.size(15.dp))
+            Text(
+              text = if (post.isResolved) "Reopen Case" else if (post.featureEnum == FeatureType.LOST_FOUND) "Mark as Returned" else "Mark Resolved",
+              style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+              color = palette.primary,
+            )
+          }
+        }
+      }
+
       if (post.featureEnum == FeatureType.FUNDRAISING && post.targetAmount > 0) {
         val ratio = (post.raisedAmount.toFloat() / post.targetAmount.toFloat()).coerceIn(0f, 1f)
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
           LinearProgressIndicator(
             progress = { ratio },
-            color = AwaazEspresso,
-            trackColor = AwaazBorderWarm,
+            color = palette.primary,
+            trackColor = palette.border,
             modifier = Modifier
               .fillMaxWidth()
               .height(8.dp)
@@ -637,17 +1053,17 @@ fun AwaazFeedPostCard(
             Text(
               text = "PKR ${post.raisedAmount} / ${post.targetAmount}",
               style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-              color = AwaazEspresso,
+              color = palette.primary,
             )
             Surface(
               onClick = { onContributeFundraiser(500) },
               shape = RoundedCornerShape(16.dp),
-              color = AwaazEspresso,
+              color = palette.primary,
             ) {
               Text(
                 text = "Support +PKR 500",
                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                color = Color.White,
+                color = palette.onPrimary,
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
               )
             }
@@ -655,7 +1071,7 @@ fun AwaazFeedPostCard(
         }
       }
 
-      // Facebook-style floating multi-reaction picker tray (Like, Love, Haha, Sad, Awaaz Care)
+      // Multi-Reaction Tray
       AnimatedVisibility(
         visible = showReactionTray,
         enter = fadeIn() + expandVertically(),
@@ -663,8 +1079,8 @@ fun AwaazFeedPostCard(
       ) {
         Surface(
           shape = RoundedCornerShape(24.dp),
-          color = Color.White,
-          border = BorderStroke(1.dp, AwaazBorderWarm),
+          color = palette.pill,
+          border = BorderStroke(1.dp, palette.border),
           shadowElevation = 4.dp,
           modifier = Modifier.fillMaxWidth(),
         ) {
@@ -683,7 +1099,7 @@ fun AwaazFeedPostCard(
                   showReactionTray = false
                 },
                 shape = RoundedCornerShape(16.dp),
-                color = if (isPicked) Color(reaction.tintHex).copy(alpha = 0.14f) else Color.Transparent,
+                color = if (isPicked) Color(reaction.tintHex).copy(alpha = 0.16f) else Color.Transparent,
                 modifier = Modifier.testTag("reaction_${reaction.name.lowercase()}_${post.id}"),
               ) {
                 Column(
@@ -697,7 +1113,7 @@ fun AwaazFeedPostCard(
                       fontSize = 10.sp,
                       fontWeight = if (isPicked) FontWeight.ExtraBold else FontWeight.Medium,
                     ),
-                    color = if (isPicked) Color(reaction.tintHex) else AwaazTextSecondary,
+                    color = if (isPicked) Color(reaction.tintHex) else palette.textSecondary,
                   )
                 }
               }
@@ -706,7 +1122,7 @@ fun AwaazFeedPostCard(
         }
       }
 
-      // Like (Thumb + Multi-React), Comment, Review & Bookmark Bar with real Room counts
+      // Like, Multi-React, Comment, Review & Bookmark Bar
       Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -716,13 +1132,13 @@ fun AwaazFeedPostCard(
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-          val activeColor = selectedReaction?.let { Color(it.tintHex) } ?: AwaazTextSecondary
+          val activeColor = selectedReaction?.let { Color(it.tintHex) } ?: palette.textSecondary
           Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
               .clip(RoundedCornerShape(12.dp))
               .background(
-                if (selectedReaction != null) activeColor.copy(alpha = 0.10f) else Color.Transparent
+                if (selectedReaction != null) activeColor.copy(alpha = 0.12f) else Color.Transparent
               )
               .combinedClickable(
                 onClick = {
@@ -738,7 +1154,7 @@ fun AwaazFeedPostCard(
               null -> Icon(
                 imageVector = Icons.Outlined.ThumbUp,
                 contentDescription = "Like post",
-                tint = AwaazTextSecondary,
+                tint = palette.textSecondary,
                 modifier = Modifier.size(18.dp),
               )
               PostReaction.LIKE -> Icon(
@@ -758,7 +1174,7 @@ fun AwaazFeedPostCard(
               style = MaterialTheme.typography.labelMedium.copy(
                 fontWeight = if (selectedReaction != null) FontWeight.ExtraBold else FontWeight.SemiBold,
               ),
-              color = if (selectedReaction != null) activeColor else AwaazTextPrimary,
+              color = if (selectedReaction != null) activeColor else palette.textPrimary,
             )
             if (selectedReaction != null) {
               Spacer(modifier = Modifier.width(3.dp))
@@ -770,7 +1186,6 @@ fun AwaazFeedPostCard(
             }
           }
 
-          // Quick single-tap button to pop open the 5-reaction tray
           Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
@@ -782,7 +1197,7 @@ fun AwaazFeedPostCard(
             Icon(
               imageVector = Icons.Rounded.AddReaction,
               contentDescription = "Choose reaction",
-              tint = if (showReactionTray) AwaazEspresso else AwaazTextSecondary,
+              tint = if (showReactionTray) palette.primary else palette.textSecondary,
               modifier = Modifier.size(17.dp),
             )
           }
@@ -798,11 +1213,11 @@ fun AwaazFeedPostCard(
             Icon(
               imageVector = Icons.Outlined.ChatBubbleOutline,
               contentDescription = "Comments and reviews",
-              tint = AwaazTextSecondary,
+              tint = palette.textSecondary,
               modifier = Modifier.size(18.dp),
             )
             Spacer(modifier = Modifier.width(4.dp))
-            Text("$commentsCount", style = MaterialTheme.typography.labelMedium, color = AwaazTextPrimary)
+            Text("$commentsCount", style = MaterialTheme.typography.labelMedium, color = palette.textPrimary)
           }
 
           if (post.allowReviews) {
@@ -816,14 +1231,14 @@ fun AwaazFeedPostCard(
               Icon(
                 imageVector = Icons.Rounded.Star,
                 contentDescription = "Review rating",
-                tint = AwaazWarmGold,
+                tint = palette.gold,
                 modifier = Modifier.size(18.dp),
               )
               Spacer(modifier = Modifier.width(3.dp))
               Text(
-                text = if (post.ratingCount > 0) String.format("%.1f", post.averageRating) else "Review",
+                text = if (post.ratingCount > 0) String.format(Locale.US, "%.1f", post.averageRating) else "Review",
                 style = MaterialTheme.typography.labelMedium,
-                color = AwaazTextPrimary,
+                color = palette.textPrimary,
               )
             }
           }
@@ -833,7 +1248,7 @@ fun AwaazFeedPostCard(
           Icon(
             imageVector = if (post.isBookmarked) Icons.Rounded.Bookmark else Icons.Outlined.BookmarkBorder,
             contentDescription = "Bookmark post",
-            tint = if (post.isBookmarked) AwaazEspresso else AwaazTextSecondary,
+            tint = if (post.isBookmarked) palette.primary else palette.textSecondary,
             modifier = Modifier.size(20.dp),
           )
         }

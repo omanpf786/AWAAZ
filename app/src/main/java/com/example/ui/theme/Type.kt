@@ -21,17 +21,25 @@ val PoppinsFontFamily = FontFamily(
   Font(R.font.poppins, FontWeight.Normal),
 )
 
+val MontserratFontFamily = FontFamily(
+  Font(R.font.montserrat, FontWeight.Normal),
+)
+
+val SpaceGroteskFontFamily = FontFamily(
+  Font(R.font.space_grotesk, FontWeight.Normal),
+)
+
 fun typographyFor(preset: AwaazFontPreset): Typography {
   val displayFamily = when (preset) {
-    AwaazFontPreset.MODERN_BOLD -> FontFamily.SansSerif
+    AwaazFontPreset.MODERN_BOLD -> MontserratFontFamily
     AwaazFontPreset.POPPINS_PRO -> PoppinsFontFamily
     AwaazFontPreset.EDITORIAL -> OutfitFontFamily
-    AwaazFontPreset.SOFT_FRIENDLY -> JakartaFontFamily
+    AwaazFontPreset.SOFT_FRIENDLY -> SpaceGroteskFontFamily
   }
   val bodyFamily = when (preset) {
-    AwaazFontPreset.MODERN_BOLD -> FontFamily.SansSerif
+    AwaazFontPreset.MODERN_BOLD -> JakartaFontFamily
     AwaazFontPreset.POPPINS_PRO -> PoppinsFontFamily
-    AwaazFontPreset.EDITORIAL -> FontFamily.SansSerif
+    AwaazFontPreset.EDITORIAL -> JakartaFontFamily
     AwaazFontPreset.SOFT_FRIENDLY -> JakartaFontFamily
   }
 
@@ -40,9 +48,9 @@ fun typographyFor(preset: AwaazFontPreset): Typography {
       fontFamily = displayFamily,
       fontWeight = FontWeight.Black,
       fontSynthesis = FontSynthesis.All,
-      fontSize = 30.sp,
-      lineHeight = 36.sp,
-      letterSpacing = (-0.6).sp,
+      fontSize = 29.sp,
+      lineHeight = 35.sp,
+      letterSpacing = (-0.5).sp,
     ),
     headlineMedium = TextStyle(
       fontFamily = displayFamily,
@@ -50,15 +58,15 @@ fun typographyFor(preset: AwaazFontPreset): Typography {
       fontSynthesis = FontSynthesis.All,
       fontSize = 24.sp,
       lineHeight = 30.sp,
-      letterSpacing = (-0.4).sp,
+      letterSpacing = (-0.35).sp,
     ),
     headlineSmall = TextStyle(
       fontFamily = displayFamily,
-      fontWeight = FontWeight.Bold,
+      fontWeight = FontWeight.ExtraBold,
       fontSynthesis = FontSynthesis.All,
       fontSize = 20.sp,
       lineHeight = 25.sp,
-      letterSpacing = (-0.3).sp,
+      letterSpacing = (-0.25).sp,
     ),
     titleLarge = TextStyle(
       fontFamily = displayFamily,
@@ -80,13 +88,13 @@ fun typographyFor(preset: AwaazFontPreset): Typography {
       fontFamily = bodyFamily,
       fontWeight = FontWeight.Bold,
       fontSynthesis = FontSynthesis.All,
-      fontSize = 14.sp,
-      lineHeight = 19.sp,
+      fontSize = 14.5.sp,
+      lineHeight = 19.5.sp,
       letterSpacing = (-0.1).sp,
     ),
     bodyLarge = TextStyle(
       fontFamily = bodyFamily,
-      fontWeight = FontWeight.Normal,
+      fontWeight = FontWeight.Medium,
       fontSynthesis = FontSynthesis.All,
       fontSize = 15.sp,
       lineHeight = 22.sp,
@@ -95,36 +103,36 @@ fun typographyFor(preset: AwaazFontPreset): Typography {
       fontFamily = bodyFamily,
       fontWeight = FontWeight.Normal,
       fontSynthesis = FontSynthesis.All,
-      fontSize = 13.5.sp,
-      lineHeight = 19.5.sp,
+      fontSize = 14.sp,
+      lineHeight = 20.sp,
     ),
     bodySmall = TextStyle(
       fontFamily = bodyFamily,
       fontWeight = FontWeight.Normal,
       fontSynthesis = FontSynthesis.All,
-      fontSize = 12.sp,
-      lineHeight = 16.5.sp,
+      fontSize = 12.5.sp,
+      lineHeight = 17.5.sp,
     ),
     labelLarge = TextStyle(
       fontFamily = bodyFamily,
       fontWeight = FontWeight.Bold,
       fontSynthesis = FontSynthesis.All,
-      fontSize = 13.5.sp,
+      fontSize = 14.sp,
       lineHeight = 18.sp,
     ),
     labelMedium = TextStyle(
       fontFamily = bodyFamily,
-      fontWeight = FontWeight.SemiBold,
+      fontWeight = FontWeight.Bold,
       fontSynthesis = FontSynthesis.All,
-      fontSize = 12.sp,
+      fontSize = 12.5.sp,
       lineHeight = 16.sp,
     ),
     labelSmall = TextStyle(
       fontFamily = bodyFamily,
-      fontWeight = FontWeight.Medium,
+      fontWeight = FontWeight.SemiBold,
       fontSynthesis = FontSynthesis.All,
-      fontSize = 11.sp,
-      lineHeight = 14.sp,
+      fontSize = 11.5.sp,
+      lineHeight = 15.sp,
     ),
   )
 }

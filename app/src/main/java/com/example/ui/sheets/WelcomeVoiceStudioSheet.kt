@@ -202,7 +202,7 @@ fun WelcomeVoiceStudioSheet(
             Text(
               text = "My Real Voice (Active when saved)",
               style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
-              color = palette.primaryDark,
+              color = if (palette.isDark) palette.textPrimary else palette.primaryDark,
             )
             if (hasCustomVoice) {
               Surface(
@@ -277,6 +277,7 @@ fun WelcomeVoiceStudioSheet(
               shape = RoundedCornerShape(14.dp),
               colors = ButtonDefaults.buttonColors(
                 containerColor = if (isRecording) Color(0xFFB71C1C) else palette.primary,
+                contentColor = if (isRecording) Color.White else palette.onPrimary,
               ),
               modifier = Modifier
                 .weight(1f)
@@ -374,7 +375,7 @@ fun WelcomeVoiceStudioSheet(
             Text(
               text = statusMessage.orEmpty(),
               style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-              color = palette.primaryDark,
+              color = if (palette.isDark) palette.primary else palette.primaryDark,
             )
           }
         }
@@ -406,7 +407,7 @@ fun WelcomeVoiceStudioSheet(
               Text(
                 text = lang.label,
                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                color = if (isSelected) Color.White else palette.textPrimary,
+                color = if (isSelected) palette.onPrimary else palette.textPrimary,
               )
             }
           }
@@ -439,14 +440,14 @@ fun WelcomeVoiceStudioSheet(
                   fontWeight = FontWeight.ExtraBold,
                   fontSize = 11.sp,
                 ),
-                color = if (isSelected) Color.White else palette.textPrimary,
+                color = if (isSelected) palette.onPrimary else palette.textPrimary,
                 maxLines = 1,
               )
               Spacer(modifier = Modifier.height(2.dp))
               Text(
                 text = preset.subtitle,
                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
-                color = if (isSelected) Color.White.copy(alpha = 0.85f) else palette.textSecondary,
+                color = if (isSelected) palette.onPrimary.copy(alpha = 0.85f) else palette.textSecondary,
                 maxLines = 1,
               )
             }
@@ -480,7 +481,10 @@ fun WelcomeVoiceStudioSheet(
         Button(
           onClick = onDismiss,
           shape = RoundedCornerShape(14.dp),
-          colors = ButtonDefaults.buttonColors(containerColor = palette.primary),
+          colors = ButtonDefaults.buttonColors(
+            containerColor = palette.primary,
+            contentColor = palette.onPrimary,
+          ),
           modifier = Modifier
             .weight(1f)
             .height(48.dp),
